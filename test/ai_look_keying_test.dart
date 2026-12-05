@@ -306,4 +306,47 @@ void main() {
     final strand = out.getPixel(60, 32);
     expect(strand.b, lessThanOrEqualTo(strand.g + 2));
   });
+  test('Reste entfernen: blauer Stich am Haarrand wird entfernt', () {
+    final im = img.Image(width: 12, height: 12, numChannels: 4);
+    for (final p in im) {
+      p
+        ..r = 120
+        ..g = 100
+        ..b = 80
+        ..a = 255;
+    }
+    for (var y = 0; y < 12; y++) {
+      for (var x = 0; x < 3; x++) {
+        im.getPixel(x, y).a = 0; // Hintergrund links
+      }
+    }
+    for (var y = 4; y <= 7; y++) {
+      for (var x = 3; x <= 4; x++) {
+        im.setPixelRgba(x, y, 110, 130, 210, 255); // blauer Rest in den Haaren
+      }
+    }
+    // Bildrand uneinheitlich (wie ein echtes Foto), sonst hielte die
+    // Randfarben-Logik die Haarfarbe für den Hintergrund.
+    for (var y = 0; y < 12; y++) {
+      for (var x = 0; x < 12; x++) {
+        if (x != 11 && y != 0 && y != 11) continue;
+        im.setPixelRgba(
+          x,
+          y,
+          (x * 37 + y * 11) % 200 + 30,
+          (x * 91) % 200 + 20,
+          (y * 53) % 200 + 20,
+          255,
+        );
+      }
+    }
+    final out = img.decodePng(
+      cleanCutoutRemnants(Uint8List.fromList(img.encodePng(im))),
+    )!;
+    final p = out.getPixel(3, 5);
+    expect(p.b, lessThan(140)); // blauer Stich deutlich weg
+    expect(p.b, greaterThan(60)); // nicht gelöscht, sondern angeglichen
+    final deep = out.getPixel(8, 5); // reines Haar bleibt unverändert
+    expect([deep.r, deep.g, deep.b], [120, 100, 80]);
+  });
 }

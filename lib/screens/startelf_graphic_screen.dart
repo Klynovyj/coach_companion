@@ -1016,6 +1016,15 @@ double _magentaTaint(double r, double g, double b) {
   return sp <= 0 ? 0 : (sp / (0.22 * hi)).clamp(0.0, 1.0);
 }
 
+/// Wie stark ist eine Farbe mit BLAU verunreinigt (0..1)? Reste eines blauen
+/// Hintergrunds (z. B. in Haarsträhnen) liegen deutlich über Rot/Grün. Leichter
+/// Blau-Schimmer dunklen Haares bleibt unter der Schwelle (6 Stufen).
+double _blueTaint(double r, double g, double b) {
+  final sp = b - math.max(r, g) - 6;
+  if (sp <= 0 || b <= 0) return 0;
+  return (sp / (0.2 * b)).clamp(0.0, 1.0);
+}
+
 /// Kleine, abgetrennte Reste außerhalb des Motivs (z. B. ein rosa Fleck in
 /// der Ecke) entfernen: zusammenhängende sichtbare Flächen, die kleiner als
 /// 2 % der größten Fläche sind, werden durchsichtig.
@@ -1066,7 +1075,12 @@ void _removeSmallIslands(img.Image im) {
 /// ihren Magenta-Stich (Rot/Blau über Grün → auf Grün-Niveau). Direkt an der
 /// Kante werden stark magentafarbene Pixel zusätzlich ausgedünnt. Pixel tief
 /// im Motiv (z. B. ein pinkes Trikot-Detail) bleiben unverändert.
-void _despillMagentaEdges(img.Image im, {int? radius, Float32List? preTaint}) {
+void _despillMagentaEdges(
+  img.Image im, {
+  int? radius,
+  Float32List? preTaint,
+  bool blue = false,
+}) {
   final w = im.width, h = im.height;
   if (w < 3 || h < 3) return;
   // Radius mit der Bildgröße skalieren (~1024 px → 26 px): lockige Haare
@@ -1106,10 +1120,16 @@ void _despillMagentaEdges(img.Image im, {int? radius, Float32List? preTaint}) {
     visit(x, y - 1);
   }
   // Verunreinigung (0..1) eines Pixels mit Magenta.
-  double taint(img.Pixel p) => math.max(
-    _magentaTaint(p.r.toDouble(), p.g.toDouble(), p.b.toDouble()),
-    preTaint == null ? 0.0 : preTaint[p.y * w + p.x].toDouble(),
-  );
+  double taint(img.Pixel p) {
+    final pr = p.r.toDouble(), pg = p.g.toDouble(), pb = p.b.toDouble();
+    return math.max(
+      math.max(
+        _magentaTaint(pr, pg, pb),
+        preTaint == null ? 0.0 : preTaint[p.y * w + p.x].toDouble(),
+      ),
+      blue ? _blueTaint(pr, pg, pb) : 0.0,
+    );
+  }
 
   // Rosa, das ZUSAMMENHÄNGEND mit dem freigestellten Hintergrund verbunden ist
   // (Flecken/Strähnen in Locken), egal wie tief – ein rosa Detail mitten im
@@ -1189,6 +1209,8 @@ void _despillMagentaEdges(img.Image im, {int? radius, Float32List? preTaint}) {
       nr -= spill;
       nb -= spill;
     }
+    // Blauer Stich: Blau auf das Niveau von Rot/Grün (+ Schwelle) senken.
+    if (blue) nb = math.min(nb, math.max(rr, g) + 6);
     // … und je nach Verunreinigung zur sauberen Umgebungsfarbe ziehen.
     final x0 = math.max(0, p.x - k), y0 = math.max(0, p.y - k);
     final x1 = math.min(w, p.x + k + 1), y1 = math.min(h, p.y + k + 1);
@@ -1253,6 +1275,17 @@ bool cutoutLooksDone(Uint8List png) {
     count(im.width - 1, y);
   }
   return n > 0 && clear / n >= 0.65 && transparentFraction(png) >= 0.08;
+}
+
+/// „Reste entfernen" auf ein bereits freigestelltes Bild: wie [cutoutFinish],
+/// danach zusätzlich Magenta-Saum UND blauen Stich an der Kante entfernen
+/// (Haare). Die Umgebungsfarbe wird dabei aus den sauberen Nachbarn geholt.
+Uint8List cleanCutoutRemnants(Uint8List input) {
+  final base = cutoutFinish(input);
+  final im = img.decodePng(base);
+  if (im == null) return base;
+  _despillMagentaEdges(im, blue: true);
+  return Uint8List.fromList(img.encodePng(im));
 }
 
 /// Nach dem KI-Freistellen: erst Magenta keyen; hat die KI einen ANDEREN
@@ -5114,7 +5147,7 @@ class _StartelfGraphicScreenState extends State<StartelfGraphicScreen>
     setState(() => _bgBusy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final out = await compute(cutoutFinish, bytes);
+      final out = await compute(cleanCutoutRemnants, bytes);
       if (!mounted) return;
       final url = 'data:image/png;base64,${base64Encode(out)}';
       setState(() {
