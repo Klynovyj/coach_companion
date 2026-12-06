@@ -886,7 +886,7 @@
       .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title, 'de'));
     $main().innerHTML = `
       <div class="head-row"><h2>Übungs-Bibliothek</h2><button type="button" class="btn pri" id="newEx">+ Neue Übung</button></div>
-      <div class="bar">
+      <div class="tbar">
         <input id="q" placeholder="Suchen (Titel, Ablauf, Trainingsart …)" value="${esc(S.filt.q)}">
         <select id="cat" style="width:auto;flex:0 1 auto"><option value="">alle Trainingsarten</option>${cats.map((c) => `<option ${S.filt.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <label class="chk"><input type="checkbox" id="fav" ${S.filt.fav ? 'checked' : ''}> nur Favoriten</label>
@@ -1075,7 +1075,7 @@
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     $main().innerHTML = `
       <div class="head-row"><h2>Einheiten</h2><button type="button" class="btn pri" id="newSes">+ Neue Einheit</button></div>
-      <div class="bar"><label class="chk"><input type="checkbox" id="sarch" ${S.filt.sesArch ? 'checked' : ''}> Archiv zeigen</label></div>
+      <div class="tbar"><label class="chk"><input type="checkbox" id="sarch" ${S.filt.sesArch ? 'checked' : ''}> Archiv zeigen</label></div>
       ${list.length ? list.map(sesCard).join('') : '<div class="card msg"><p class="muted">Noch keine Einheiten. Mit „Neue Einheit“ anlegen.</p></div>'}`;
     $('#newSes').onclick = () => openSes(newSes());
     $('#sarch').onchange = (e) => { S.filt.sesArch = e.target.checked; renderSes(); };
@@ -1127,7 +1127,7 @@
           <div class="total" id="s-total"></div>
         </div>
         <div><div class="sec">Übung hinzufügen</div>
-          <div class="bar" style="margin:0"><input id="s-search" placeholder="Übung suchen …">
+          <div class="tbar" style="margin:0"><input id="s-search" placeholder="Übung suchen …">
             <label class="chk"><input type="checkbox" id="s-fit" checked> nur passende</label></div>
           <div class="pick" id="s-pick"></div></div>
       </div>
