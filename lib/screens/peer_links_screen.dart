@@ -419,6 +419,7 @@ class _PeerLinksScreenState extends State<PeerLinksScreen> {
   Widget _actions({
     required String? token,
     required void Function(String action) onAction,
+    List<PopupMenuEntry<String>> extra = const [],
   }) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -431,6 +432,7 @@ class _PeerLinksScreenState extends State<PeerLinksScreen> {
         onSelected: onAction,
         itemBuilder: (_) => [
           const PopupMenuItem(value: 'copy', child: Text('Link kopieren')),
+          ...extra,
           if (token != null)
             const PopupMenuItem(
               value: 'renew',
@@ -458,12 +460,20 @@ class _PeerLinksScreenState extends State<PeerLinksScreen> {
       ),
       trailing: _actions(
         token: token,
+        extra: const [
+          PopupMenuItem(
+            value: 'training',
+            child: Text('Trainings-Link kopieren'),
+          ),
+        ],
         onAction: (a) async {
+          // „training“ kopiert den Link der Trainingsplanung (gleicher Token).
+          final training = a == 'training';
           final t = await ratingLinkAction(
             context,
             who: c.name,
             token: token,
-            action: a,
+            action: training ? 'copy' : a,
             create: () async => PeerRatingService.createCoachLink(
               c.raterId,
               teamId,
@@ -471,7 +481,7 @@ class _PeerLinksScreenState extends State<PeerLinksScreen> {
               playerId: c.player?.id,
               photo: await _thumbOf(c.player),
             ),
-            url: coachRatingLink,
+            url: training ? trainingPlanLink : coachRatingLink,
             message: (t) => coachLinkMessage(c.name, t),
           );
           if (t != null && mounted) setState(() => cl[c.raterId] = t);

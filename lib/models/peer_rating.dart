@@ -187,6 +187,12 @@ class PeerSelfEntry {
 String coachRatingLink(String token) =>
     '${kPeerRatingBaseUrl}trainer.html#t=$token';
 
+/// Trainingsplanung im Browser (Übungen + Einheiten). Nutzt denselben
+/// persönlichen Trainer-Token wie die Bewertungs-Links.
+const kTrainingPageUrl = 'https://klynovyj.github.io/coach_companion/training/';
+
+String trainingPlanLink(String token) => '$kTrainingPageUrl#t=$token';
+
 /// Gehört ein App-Konto (Anzeigename/E-Mail) zu einer Person aus dem Kader?
 /// Treffer bei gleichem Namen, wenn der E-Mail-Teil vor dem @ den Nachnamen
 /// (≥ 4 Zeichen) enthält oder mit dem ersten Teil des Vornamens (≥ 3 Zeichen)
