@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
@@ -231,8 +232,7 @@ class PrepPlanPdf {
     4: pw.FixedColumnWidth(72), // Beginn
     5: pw.FixedColumnWidth(_kwW), // KW (rechts)
   };
-  static const _kwW = 50.0;
-  static const _weekAlt = PdfColor.fromInt(0xFFF0FDF4);
+  static const _kwW = 26.0;
 
   /// ISO-Kalenderwoche als Schlüssel (Jahr * 100 + KW) – null ohne Datum.
   static int? _weekKey(DateTime? d) {
@@ -259,56 +259,18 @@ class PrepPlanPdf {
     return groups;
   }
 
-  /// Inhalt der KW-Zelle: Nummer und Datumsspanne Mo–So der Woche.
-  static pw.Widget _kwContent(List<PrepPlanEntry> group) {
-    final d = group.first.day;
-    final String number;
-    final String range;
-    if (d == null) {
-      number = '-';
-      range = '';
-    } else {
-      final mon = DateTime.utc(
-        d.year,
-        d.month,
-        d.day,
-      ).subtract(Duration(days: d.weekday - 1));
-      final sun = mon.add(const Duration(days: 6));
-      number = '${_weekKey(d)! % 100}';
-      range = mon.month == sun.month
-          ? '${mon.day}.–${sun.day}.${sun.month}.'
-          : '${mon.day}.${mon.month}.–${sun.day}.${sun.month}.';
-    }
-    return pw.Column(
-      mainAxisAlignment: pw.MainAxisAlignment.center,
-      children: [
-        pw.Text(
-          'KW',
-          style: pw.TextStyle(
-            fontSize: px(8),
-            fontWeight: pw.FontWeight.bold,
-            color: _gray600,
-            letterSpacing: px(8) * 0.1,
-          ),
-        ),
-        pw.Text(
-          number,
-          style: pw.TextStyle(
-            fontSize: px(20),
-            fontWeight: pw.FontWeight.bold,
-            color: _pitch800,
-          ),
-        ),
-        if (range.isNotEmpty) ...[
-          pw.SizedBox(height: 2),
-          pw.Text(
-            range,
-            textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(fontSize: px(8), color: _gray600),
-          ),
-        ],
-      ],
-    );
+  /// Farbton je Kalenderwoche (wechselt von Woche zu Woche).
+  static const _weekTints = <PdfColor>[
+    PdfColor.fromInt(0xFFDCFCE7), // grün
+    PdfColor.fromInt(0xFFDBEAFE), // blau
+    PdfColor.fromInt(0xFFFEF3C7), // gelb
+    PdfColor.fromInt(0xFFEDE9FE), // violett
+  ];
+
+  /// KW-Beschriftung je Termin, z. B. „KW 3“ (senkrecht gedreht).
+  static String _weekLabel(PrepPlanEntry e) {
+    final key = _weekKey(e.day);
+    return key == null ? '' : 'KW ${key % 100}';
   }
 
   static pw.Widget _table(List<PrepPlanEntry> entries) {
@@ -339,24 +301,23 @@ class PrepPlanPdf {
           th('ANLASS / DETAILS'),
           th('H / A'),
           th('BEGINN'),
-          th('KW'),
+          pw.SizedBox(),
         ],
       ),
     ];
-    // Jede Kalenderwoche bildet einen Block: die KW-Zelle steht in der Mitte
-    // des Blocks, die Zellen darüber/darunter sind gleich getönt und ohne
-    // Trennlinie – so wirkt die Woche wie eine zusammenhängende Gruppe.
+    // Jede Kalenderwoche bekommt einen eigenen Farbstreifen am rechten Rand;
+    // die Woche ist daran als Block erkennbar.
     final groups = _groupByWeek(entries);
     for (var g = 0; g < groups.length; g++) {
       final group = groups[g];
-      final mid = (group.length - 1) ~/ 2;
+      final tint = _weekTints[g % _weekTints.length];
       for (var i = 0; i < group.length; i++) {
         rows.add(
           _row(
             group[i],
             strong: i == group.length - 1,
-            kwAlt: g.isOdd,
-            kwChild: i == mid ? _kwContent(group) : null,
+            kwTint: tint,
+            kwLabel: _weekLabel(group[i]),
           ),
         );
       }
@@ -367,8 +328,8 @@ class PrepPlanPdf {
   static pw.TableRow _row(
     PrepPlanEntry e, {
     required bool strong,
-    required bool kwAlt,
-    pw.Widget? kwChild,
+    required PdfColor kwTint,
+    required String kwLabel,
   }) {
     // Kein Farbfeld mehr: Zeilen weiß, der Akzentbalken links zeigt den Typ.
     const tint = PdfColors.white;
@@ -607,9 +568,9 @@ class PrepPlanPdf {
         cell(startCell),
         // KW-Zelle: Hintergrund je Woche, Unterkante nur am Wochenende.
         pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
           decoration: pw.BoxDecoration(
-            color: kwAlt ? _weekAlt : PdfColors.white,
+            color: kwTint,
             border: pw.Border(
               left: lineSide,
               bottom: strong
@@ -617,7 +578,25 @@ class PrepPlanPdf {
                   : pw.BorderSide.none,
             ),
           ),
-          child: kwChild ?? pw.SizedBox(),
+          child: pw.Column(
+            mainAxisAlignment: pw.MainAxisAlignment.center,
+            children: [
+              // Senkrecht, von unten nach oben lesbar (90° gegen den Uhrzeigersinn).
+              pw.Transform.rotateBox(
+                angle: math.pi / 2,
+                child: pw.Text(
+                  kwLabel,
+                  maxLines: 1,
+                  style: pw.TextStyle(
+                    fontSize: px(8),
+                    fontWeight: pw.FontWeight.bold,
+                    color: _ink700,
+                    letterSpacing: px(8) * 0.06,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
