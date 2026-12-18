@@ -230,8 +230,10 @@ class PrepPlanPdf {
     3: pw.FixedColumnWidth(100), // H / A (breit genug für AUSWÄRTS)
     4: pw.FixedColumnWidth(72), // Beginn
     5: pw.FixedColumnWidth(_kwW), // KW (rechts)
+    6: pw.FixedColumnWidth(_barW), // Leiste rechts (wie links)
   };
   static const _kwW = 26.0;
+  static const _barW = 4.0;
 
   /// ISO-Kalenderwoche als Schlüssel (Jahr * 100 + KW) – null ohne Datum.
   static int? _weekKey(DateTime? d) {
@@ -272,17 +274,10 @@ class PrepPlanPdf {
     return key == null ? '' : 'KW ${key % 100}';
   }
 
-  /// Schriftfarbe der KW-Beschriftung je Woche (dunkler Ton zum Farbfeld).
-  static const _weekInks = <PdfColor>[
-    PdfColor.fromInt(0xFF166534), // grün
-    PdfColor.fromInt(0xFF1E40AF), // blau
-    PdfColor.fromInt(0xFF92400E), // gelb/braun
-    PdfColor.fromInt(0xFF5B21B6), // violett
-  ];
-
   /// Tabelle: Kopfzeile, dann je Kalenderwoche ein Block. Der Block legt
-  /// Farbfeld (unten), Zeilen mit Linien (Mitte) und die mittige KW-Angabe
-  /// (oben) übereinander.
+  /// Wochenfarbe (unten), Zeilen mit Linien (Mitte) und die mittige KW-Angabe
+  /// (oben) übereinander. Rechts neben der KW-Spalte: senkrechte Leiste
+  /// in denselben Farben wie links.
   static pw.Widget _table(List<PrepPlanEntry> entries, double width) {
     final headStyle = pw.TextStyle(
       color: PdfColors.white,
@@ -314,6 +309,7 @@ class PrepPlanPdf {
             th('H / A'),
             th('BEGINN'),
             pw.SizedBox(),
+            pw.SizedBox(),
           ],
         ),
       ],
@@ -323,29 +319,29 @@ class PrepPlanPdf {
     final groups = _groupByWeek(entries);
     for (var g = 0; g < groups.length; g++) {
       final group = groups[g];
-      final slot = g % _weekTints.length;
+      final tint = _weekTints[g % _weekTints.length];
       final rows = <pw.TableRow>[
         for (var i = 0; i < group.length; i++)
           _row(group[i], strong: i == group.length - 1),
       ];
-      final kwLeft = width - _kwW;
+      final kwLeft = width - _kwW - _barW;
       blocks.add(
         pw.Stack(
           children: [
-            // Farbfeld der Woche (liegt unter Tabelle und Linien).
+            // Wochenfarbe (liegt unter Tabelle und Linien).
             pw.Positioned(
               left: kwLeft,
               top: 0,
-              right: 0,
+              right: _barW,
               bottom: 0,
-              child: pw.Container(color: _weekTints[slot]),
+              child: pw.Container(color: tint, child: pw.SizedBox.expand()),
             ),
             pw.Table(columnWidths: _colW, children: rows),
-            // KW-Angabe: mittig über die ganze Woche.
+            // KW-Angabe: mittig über die ganze Woche, einheitlich grau.
             pw.Positioned(
               left: kwLeft,
               top: 0,
-              right: 0,
+              right: _barW,
               bottom: 0,
               child: pw.Column(
                 mainAxisAlignment: pw.MainAxisAlignment.center,
@@ -358,7 +354,7 @@ class PrepPlanPdf {
                       style: pw.TextStyle(
                         fontSize: px(8),
                         fontWeight: pw.FontWeight.bold,
-                        color: _weekInks[slot],
+                        color: _gray600,
                         letterSpacing: px(8) * 0.06,
                       ),
                     ),
@@ -608,10 +604,16 @@ class PrepPlanPdf {
         cell(venueCell),
         // Beginn mit rechter Linie: die senkrechte Trennung zur KW-Spalte.
         cell(startCell, lastCol: true),
-        // KW-Spalte: nur der Rahmen; Farbe und KW-Angabe liegen im Block darüber.
+        // KW-Spalte: nur die senkrechte Trennung, keine Linien hindurch.
+        pw.Container(
+          decoration: const pw.BoxDecoration(border: pw.Border(left: lineSide)),
+        ),
+        // Rechte Leiste: gleiche Farbe wie die linke (Spiel / Training).
         pw.Container(
           decoration: pw.BoxDecoration(
-            border: pw.Border(left: lineSide, bottom: bottom),
+            border: pw.Border(
+              left: pw.BorderSide(color: accent, width: _barW),
+            ),
           ),
         ),
       ],
