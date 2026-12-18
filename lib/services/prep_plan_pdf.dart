@@ -226,13 +226,14 @@ class PrepPlanPdf {
 
   // ---------------------------------------------------------------- Tabelle
   static const _colW = <int, pw.TableColumnWidth>{
-    0: pw.FixedColumnWidth(72), // Datum
-    1: pw.FixedColumnWidth(84), // Treffpunkt
-    2: pw.FlexColumnWidth(),
-    3: pw.FixedColumnWidth(100), // H / A (breit genug für AUSWÄRTS)
-    4: pw.FixedColumnWidth(72), // Beginn
-    5: pw.FixedColumnWidth(_kwW), // KW (rechts)
-    6: pw.FixedColumnWidth(_barW), // Leiste rechts (wie links)
+    0: pw.FixedColumnWidth(_barW), // Leiste links
+    1: pw.FixedColumnWidth(72), // Datum
+    2: pw.FixedColumnWidth(84), // Treffpunkt
+    3: pw.FlexColumnWidth(),
+    4: pw.FixedColumnWidth(100), // H / A (breit genug für AUSWÄRTS)
+    5: pw.FixedColumnWidth(72), // Beginn
+    6: pw.FixedColumnWidth(_kwW), // KW (rechts)
+    7: pw.FixedColumnWidth(_barW), // Leiste rechts (gleich wie links)
   };
   static const _kwW = 26.0;
   static const _barW = 4.0;
@@ -305,6 +306,7 @@ class PrepPlanPdf {
         pw.TableRow(
           decoration: const pw.BoxDecoration(color: _green),
           children: [
+            pw.SizedBox(),
             th('DATUM', first: true),
             th('TREFFPUNKT'),
             th('ANLASS / DETAILS'),
@@ -403,17 +405,7 @@ class PrepPlanPdf {
       decoration: pw.BoxDecoration(
         border: pw.Border(
           bottom: bottom,
-          // Akzentbalken links (Heim grün, Auswärts orange, Training grau);
-          // „Fraglich" bleibt die gestrichelte Amber-Kante.
-          left: first
-              ? (tentative
-                    ? const pw.BorderSide(
-                        color: _amber,
-                        width: 3,
-                        style: pw.BorderStyle.dashed,
-                      )
-                    : pw.BorderSide(color: accent, width: 4))
-              : lineSide,
+          left: lineSide,
           right: lastCol ? lineSide : pw.BorderSide.none,
         ),
       ),
@@ -617,7 +609,9 @@ class PrepPlanPdf {
       decoration: pw.BoxDecoration(color: tint),
       verticalAlignment: pw.TableCellVerticalAlignment.full,
       children: [
-        cell(dateCell, first: true),
+        // Leiste links: Farbzelle wie rechts (Fraglich = Amber).
+        pw.Container(color: tentative ? _amber : accent),
+        cell(dateCell),
         cell(meetCell),
         cell(anlassCell),
         cell(venueCell),
