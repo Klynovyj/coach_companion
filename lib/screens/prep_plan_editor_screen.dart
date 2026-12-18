@@ -45,7 +45,8 @@ IconData _anlassIcon(PrepAnlass a) => switch (a) {
   final day = DateTime(d.year, d.month, d.day);
   final monday = day.subtract(Duration(days: day.weekday - 1));
   final thursday = monday.add(const Duration(days: 3));
-  final week = (thursday.difference(DateTime(thursday.year, 1, 1)).inDays ~/ 7) + 1;
+  final week =
+      (thursday.difference(DateTime(thursday.year, 1, 1)).inDays ~/ 7) + 1;
   return (monday, week);
 }
 
@@ -103,10 +104,12 @@ class _PrepPlanEditorScreenState extends State<PrepPlanEditorScreen> {
     try {
       await _saveNow();
       final team = _state.ownTeam;
+      // Grafik-Logo (wie in den Startelf-Grafiken) bevorzugt, sonst Team-Logo.
+      final gs = await _state.graphicSettings();
       final bytes = await PrepPlanPdf.build(
         plan: _plan,
         teamName: team?.name,
-        logo: TeamLogo.decode(team?.logoPath),
+        logo: TeamLogo.decode(gs.logo) ?? TeamLogo.decode(team?.logoPath),
       );
       final path = await shareOrSaveImage(
         bytes,
@@ -114,7 +117,9 @@ class _PrepPlanEditorScreenState extends State<PrepPlanEditorScreen> {
         ext: 'pdf',
       );
       if (path != null) {
-        messenger.showSnackBar(SnackBar(content: Text('PDF gespeichert: $path')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('PDF gespeichert: $path')),
+        );
       }
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('PDF fehlgeschlagen: $e')));
@@ -218,7 +223,9 @@ class _PrepPlanEditorScreenState extends State<PrepPlanEditorScreen> {
     if (ok == true) {
       _update(
         _plan.copyWith(
-          title: title.text.trim().isEmpty ? 'Vorbereitungsplan' : title.text.trim(),
+          title: title.text.trim().isEmpty
+              ? 'Vorbereitungsplan'
+              : title.text.trim(),
           subtitle: sub.text.trim().isEmpty ? null : sub.text.trim(),
         ),
       );
@@ -270,12 +277,16 @@ class _PrepPlanEditorScreenState extends State<PrepPlanEditorScreen> {
       );
 
   void _replaceEntry(PrepPlanEntry e) => _update(
-    _plan.copyWith(entries: [for (final x in _plan.entries) x.id == e.id ? e : x]),
+    _plan.copyWith(
+      entries: [for (final x in _plan.entries) x.id == e.id ? e : x],
+    ),
   );
 
   void _removeEntry(PrepPlanEntry e) {
     final before = _plan.entries;
-    _update(_plan.copyWith(entries: before.where((x) => x.id != e.id).toList()));
+    _update(
+      _plan.copyWith(entries: before.where((x) => x.id != e.id).toList()),
+    );
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -315,7 +326,9 @@ class _PrepPlanEditorScreenState extends State<PrepPlanEditorScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.help_outline, color: _amber),
-              title: Text(e.tentative ? 'Nicht mehr fraglich' : 'Als fraglich markieren'),
+              title: Text(
+                e.tentative ? 'Nicht mehr fraglich' : 'Als fraglich markieren',
+              ),
               onTap: () => Navigator.pop(ctx, 'tent'),
             ),
             ListTile(
@@ -558,7 +571,9 @@ class _StatsStrip extends StatelessWidget {
     final spiele = entries.where((e) => e.isSpiel).toList();
     final home = spiele.where((e) => e.venue == PrepVenue.home).length;
     final away = spiele.where((e) => e.venue == PrepVenue.away).length;
-    final training = entries.where((e) => e.anlass == PrepAnlass.training).length;
+    final training = entries
+        .where((e) => e.anlass == PrepAnlass.training)
+        .length;
     final sonst = entries.where((e) => e.anlass == PrepAnlass.sonstiges).length;
     final fraglich = entries.where((e) => e.tentative).length;
 
@@ -601,7 +616,12 @@ class _StatsStrip extends StatelessWidget {
     return Row(
       children: [
         stat('${entries.length}', 'Termine', _cOpen),
-        stat('${spiele.length}', 'Spiele', _cHome, sub: 'Spiele $home H/$away A'),
+        stat(
+          '${spiele.length}',
+          'Spiele',
+          _cHome,
+          sub: 'Spiele $home H/$away A',
+        ),
         stat('$training', 'Training', _cTraining),
         stat('$sonst', 'Sonder', _cOther),
         stat('$fraglich', 'Fraglich', _amber),
@@ -634,9 +654,9 @@ class _NoteTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(
-          alpha: 0.5,
-        ),
+        color: Theme.of(
+          context,
+        ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -646,7 +666,9 @@ class _NoteTile extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  text.isEmpty ? Icons.add_comment_outlined : Icons.notes_rounded,
+                  text.isEmpty
+                      ? Icons.add_comment_outlined
+                      : Icons.notes_rounded,
                   size: 20,
                   color: hint,
                 ),
@@ -903,7 +925,9 @@ class _EntryTile extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: e.tentative ? _amber : theme.dividerColor.withValues(alpha: 0.6),
+          color: e.tentative
+              ? _amber
+              : theme.dividerColor.withValues(alpha: 0.6),
           width: e.tentative ? 1.5 : 1,
         ),
       ),
@@ -929,10 +953,10 @@ class _EntryTile extends StatelessWidget {
                     Text(
                       d == null
                           ? '–'
-                          : DateFormat('E', 'de_DE')
-                                .format(d)
-                                .replaceAll('.', '')
-                                .toUpperCase(),
+                          : DateFormat(
+                              'E',
+                              'de_DE',
+                            ).format(d).replaceAll('.', '').toUpperCase(),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
@@ -951,7 +975,10 @@ class _EntryTile extends StatelessWidget {
                     Text(
                       d == null
                           ? ''
-                          : DateFormat('MMM', 'de_DE').format(d).replaceAll('.', ''),
+                          : DateFormat(
+                              'MMM',
+                              'de_DE',
+                            ).format(d).replaceAll('.', ''),
                       style: TextStyle(fontSize: 10.5, color: theme.hintColor),
                     ),
                   ],
@@ -997,7 +1024,9 @@ class _EntryTile extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 15,
                                 color: muted,
-                                fontStyle: e.tentative ? FontStyle.italic : null,
+                                fontStyle: e.tentative
+                                    ? FontStyle.italic
+                                    : null,
                               ),
                             ),
                           ),
@@ -1010,7 +1039,10 @@ class _EntryTile extends StatelessWidget {
                             e.zusatz!,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13, color: theme.hintColor),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: theme.hintColor,
+                            ),
                           ),
                         ),
                       const SizedBox(height: 6),
@@ -1032,7 +1064,8 @@ class _EntryTile extends StatelessWidget {
                               icon: Icons.place_outlined,
                               subtle: true,
                             ),
-                          if (e.isAway && (e.address?.trim().isNotEmpty ?? false))
+                          if (e.isAway &&
+                              (e.address?.trim().isNotEmpty ?? false))
                             _chip(
                               e.address!.trim(),
                               theme.hintColor,
@@ -1129,41 +1162,48 @@ class _EntryTile extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ],
     ),
   );
 
-  Widget _chip(String text, Color color, {IconData? icon, bool subtle = false}) =>
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: subtle ? null : color.withValues(alpha: 0.12),
-          border: subtle ? Border.all(color: color.withValues(alpha: 0.35)) : null,
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 13, color: color),
-              const SizedBox(width: 3),
-            ],
-            Flexible(
-              child: Text(
-                text,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: subtle ? null : color,
-                ),
-              ),
+  Widget _chip(
+    String text,
+    Color color, {
+    IconData? icon,
+    bool subtle = false,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: subtle ? null : color.withValues(alpha: 0.12),
+      border: subtle ? Border.all(color: color.withValues(alpha: 0.35)) : null,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 3),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: subtle ? null : color,
             ),
-          ],
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 // ======================================================================
@@ -1181,10 +1221,16 @@ class _EntrySheet extends StatefulWidget {
 
 class _EntrySheetState extends State<_EntrySheet> {
   late PrepPlanEntry _e = widget.entry;
-  late final _custom = TextEditingController(text: widget.entry.customAnlassLabel ?? '');
-  late final _opponent = TextEditingController(text: widget.entry.opponent ?? '');
+  late final _custom = TextEditingController(
+    text: widget.entry.customAnlassLabel ?? '',
+  );
+  late final _opponent = TextEditingController(
+    text: widget.entry.opponent ?? '',
+  );
   late final _address = TextEditingController(text: widget.entry.address ?? '');
-  late final _meetLoc = TextEditingController(text: widget.entry.meetLocation ?? '');
+  late final _meetLoc = TextEditingController(
+    text: widget.entry.meetLocation ?? '',
+  );
 
   @override
   void dispose() {
@@ -1218,7 +1264,9 @@ class _EntrySheetState extends State<_EntrySheet> {
       locale: const Locale('de', 'DE'),
     );
     if (d != null) {
-      setState(() => _e = _e.copyWith(date: DateFormat('yyyy-MM-dd').format(d)));
+      setState(
+        () => _e = _e.copyWith(date: DateFormat('yyyy-MM-dd').format(d)),
+      );
     }
   }
 
@@ -1365,7 +1413,9 @@ class _EntrySheetState extends State<_EntrySheet> {
     final d = _e.day;
     final spiel = _e.anlass == PrepAnlass.spiel;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
@@ -1388,7 +1438,10 @@ class _EntrySheetState extends State<_EntrySheet> {
               TextField(
                 controller: _custom,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: _dec('Was steht an?', hint: 'z. B. Mannschaftsfoto'),
+                decoration: _dec(
+                  'Was steht an?',
+                  hint: 'z. B. Mannschaftsfoto',
+                ),
               ),
             if (spiel) ...[
               TextField(
@@ -1414,7 +1467,10 @@ class _EntrySheetState extends State<_EntrySheet> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: _address,
-                  decoration: _dec('Adresse / Sportanlage', icon: Icons.map_outlined),
+                  decoration: _dec(
+                    'Adresse / Sportanlage',
+                    icon: Icons.map_outlined,
+                  ),
                 ),
               ],
             ],
@@ -1451,9 +1507,11 @@ class _EntrySheetState extends State<_EntrySheet> {
                   value: visiblePrepTime(_e.meetTime),
                   onTap: () async {
                     final t = await _pickTime(_e.meetTime ?? _e.time, 18);
-                    if (t != null) setState(() => _e = _e.copyWith(meetTime: t));
+                    if (t != null)
+                      setState(() => _e = _e.copyWith(meetTime: t));
                   },
-                  onClear: () => setState(() => _e = _e.copyWith(meetTime: null)),
+                  onClear: () =>
+                      setState(() => _e = _e.copyWith(meetTime: null)),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1487,7 +1545,9 @@ class _EntrySheetState extends State<_EntrySheet> {
             ),
             const SizedBox(height: 8),
             FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+              ),
               onPressed: () => Navigator.pop(context, _result()),
               child: Text(widget.isNew ? 'Termin anlegen' : 'Speichern'),
             ),
