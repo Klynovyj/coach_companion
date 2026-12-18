@@ -27,6 +27,8 @@ class PrepPlanPdf {
   static const _gray = PdfColor.fromInt(0xFF6B7280);
   static const _gray600 = PdfColor.fromInt(0xFF4B5563);
   static const _line = PdfColor.fromInt(0xFFD1D5DB);
+  // Einheitliche Farbe für alle waagerechten Linien (auch durch die KW-Spalte).
+  static const _rule = PdfColor.fromInt(0xFF9CA3AF);
   static const _rowHome = PdfColor.fromInt(0xFFF0FDF4);
   static const _rowAway = PdfColor.fromInt(0xFFFFFBEB);
   static const _rowTraining = PdfColor.fromInt(0xFFF0F9FF);
@@ -308,7 +310,15 @@ class PrepPlanPdf {
             th('ANLASS / DETAILS'),
             th('H / A'),
             th('BEGINN'),
-            pw.SizedBox(),
+            // „KW“ über der KW-Spalte, die Leiste rechts bleibt grün.
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 7),
+              child: pw.Text(
+                'KW',
+                style: headStyle,
+                textAlign: pw.TextAlign.center,
+              ),
+            ),
             pw.SizedBox(),
           ],
         ),
@@ -381,11 +391,8 @@ class PrepPlanPdf {
     final italic = tentative ? pw.FontStyle.italic : pw.FontStyle.normal;
     PdfColor c(PdfColor normal) => tentative ? _gray : normal;
 
-    // Dicke Linie am Ende jeder Kalenderwoche.
-    final bottom = pw.BorderSide(
-      color: strong ? _green : _line,
-      width: strong ? 1.125 : 0.75,
-    );
+    // Alle waagerechten Linien in einer Farbe; Wochenende dicker.
+    final bottom = pw.BorderSide(color: _rule, width: strong ? 1.8 : 0.75);
     const lineSide = pw.BorderSide(color: _line, width: 0.75);
     pw.Widget cell(
       pw.Widget child, {
@@ -616,18 +623,14 @@ class PrepPlanPdf {
         cell(venueCell),
         // Beginn mit rechter Linie: die senkrechte Trennung zur KW-Spalte.
         cell(startCell, lastCol: true),
-        // KW-Spalte: nur die senkrechte Trennung, keine Linien hindurch.
-        pw.Container(
-          decoration: const pw.BoxDecoration(border: pw.Border(left: lineSide)),
-        ),
-        // Rechte Leiste: gleiche Farbe wie die linke (Spiel / Training).
+        // KW-Spalte: Linien laufen durch (gleiche Farbe wie die übrigen).
         pw.Container(
           decoration: pw.BoxDecoration(
-            border: pw.Border(
-              left: pw.BorderSide(color: accent, width: _barW),
-            ),
+            border: pw.Border(left: lineSide, bottom: bottom),
           ),
         ),
+        // Rechte Leiste: gleiche Farbe wie die linke (Spiel / Training).
+        pw.Container(color: accent),
       ],
     );
   }
