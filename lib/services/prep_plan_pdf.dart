@@ -62,43 +62,63 @@ class PrepPlanPdf {
     final hint = _richText(plan.hint);
     final footer = _richText(plan.footerText);
 
+    // Immer EINE Seite: passt der Inhalt nicht, wird er verkleinert, statt dass
+    // die Bilanz auf eine zweite Seite rutscht.
+    const margin = 12 * PdfPageFormat.mm;
+    final contentWidth = PdfPageFormat.a4.width - 2 * margin;
     doc.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4.copyWith(
-          marginLeft: 14 * PdfPageFormat.mm,
-          marginRight: 14 * PdfPageFormat.mm,
-          marginTop: 14 * PdfPageFormat.mm,
-          marginBottom: 14 * PdfPageFormat.mm,
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(margin),
+        build: (ctx) => pw.FittedBox(
+          fit: pw.BoxFit.scaleDown,
+          alignment: pw.Alignment.topCenter,
+          child: pw.SizedBox(
+            width: contentWidth,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                _header(plan, teamName, logoImg),
+                if (hint != null)
+                  pw.Padding(
+                    padding: pw.EdgeInsets.fromLTRB(
+                      px(16),
+                      px(8),
+                      px(16),
+                      px(8),
+                    ),
+                    child: hint,
+                  ),
+                pw.SizedBox(height: px(12)),
+                if (plan.entries.isEmpty)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.symmetric(vertical: 18),
+                    child: pw.Center(
+                      child: pw.Text(
+                        'Noch keine Termine.',
+                        style: pw.TextStyle(color: _gray, fontSize: px(11)),
+                      ),
+                    ),
+                  )
+                else
+                  // Gleiche Reihenfolge wie in der App: chronologisch.
+                  _table(sortedPrepEntries(plan.entries)),
+                if (footer != null)
+                  pw.Padding(
+                    padding: pw.EdgeInsets.fromLTRB(
+                      px(16),
+                      px(16),
+                      px(16),
+                      px(8),
+                    ),
+                    child: footer,
+                  ),
+                pw.SizedBox(height: px(14)),
+                _stats(plan.entries),
+              ],
+            ),
+          ),
         ),
-        build: (ctx) => [
-          _header(plan, teamName, logoImg),
-          if (hint != null)
-            pw.Padding(
-              padding: pw.EdgeInsets.fromLTRB(px(16), px(8), px(16), px(8)),
-              child: hint,
-            ),
-          pw.SizedBox(height: px(12)),
-          if (plan.entries.isEmpty)
-            pw.Padding(
-              padding: const pw.EdgeInsets.symmetric(vertical: 18),
-              child: pw.Center(
-                child: pw.Text(
-                  'Noch keine Termine.',
-                  style: pw.TextStyle(color: _gray, fontSize: px(11)),
-                ),
-              ),
-            )
-          else
-            // Gleiche Reihenfolge wie in der App: chronologisch.
-            _table(sortedPrepEntries(plan.entries)),
-          if (footer != null)
-            pw.Padding(
-              padding: pw.EdgeInsets.fromLTRB(px(16), px(16), px(16), px(8)),
-              child: footer,
-            ),
-          pw.SizedBox(height: px(24)),
-          _stats(plan.entries),
-        ],
       ),
     );
     return doc.save();
@@ -255,7 +275,7 @@ class PrepPlanPdf {
       bool first = false,
       bool lastCol = false,
     }) => pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: pw.BoxDecoration(
         border: pw.Border(
           bottom: bottom,
@@ -305,7 +325,10 @@ class PrepPlanPdf {
         if (tentative)
           pw.Container(
             margin: const pw.EdgeInsets.only(bottom: 3),
-            padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+            padding: const pw.EdgeInsets.symmetric(
+              horizontal: 4,
+              vertical: 1.5,
+            ),
             decoration: pw.BoxDecoration(
               color: _amberBg,
               border: pw.Border.all(
@@ -474,16 +497,17 @@ class PrepPlanPdf {
         .where((e) => spiel(e) && e.venue == PrepVenue.away)
         .length;
     final open = entries
-        .where((e) => spiel(e) && (e.venue == PrepVenue.open || e.venue == null))
+        .where(
+          (e) => spiel(e) && (e.venue == PrepVenue.open || e.venue == null),
+        )
         .length;
     final training = entries
         .where((e) => e.anlass == PrepAnlass.training)
         .length;
-    final sonst = entries
-        .where((e) => e.anlass == PrepAnlass.sonstiges)
-        .length;
+    final sonst = entries.where((e) => e.anlass == PrepAnlass.sonstiges).length;
     final fraglich = entries.where((e) => e.tentative).length;
 
+    // Alle Kacheln gleich hoch und breit (feste Höhe, Expanded in der Zeile).
     pw.Widget card(
       String label,
       String value, {
@@ -494,6 +518,7 @@ class PrepPlanPdf {
       PdfColor? labelColor,
     }) => pw.Expanded(
       child: pw.Container(
+        height: 58,
         margin: const pw.EdgeInsets.symmetric(horizontal: 3),
         padding: pw.EdgeInsets.symmetric(horizontal: px(8), vertical: px(6)),
         decoration: pw.BoxDecoration(
@@ -551,7 +576,9 @@ class PrepPlanPdf {
           padding: const pw.EdgeInsets.only(bottom: 3),
           margin: const pw.EdgeInsets.only(bottom: 6),
           decoration: const pw.BoxDecoration(
-            border: pw.Border(bottom: pw.BorderSide(color: _pitch700, width: 1.5)),
+            border: pw.Border(
+              bottom: pw.BorderSide(color: _pitch700, width: 1.5),
+            ),
           ),
           child: pw.Text(
             'VORBEREITUNGSBILANZ',
@@ -620,9 +647,15 @@ class PrepPlanPdf {
     List<dynamic> ops;
     try {
       final d = jsonDecode(raw);
-      ops = d is List ? d : [{'insert': '$raw\n'}];
+      ops = d is List
+          ? d
+          : [
+              {'insert': '$raw\n'},
+            ];
     } catch (_) {
-      ops = [{'insert': raw.endsWith('\n') ? raw : '$raw\n'}];
+      ops = [
+        {'insert': raw.endsWith('\n') ? raw : '$raw\n'},
+      ];
     }
 
     const base = 11 * 0.75;
@@ -715,8 +748,7 @@ class PrepPlanPdf {
       'large' => base * 1.3,
       'huge' => base * 1.6,
       final num n => n * 0.75,
-      final String s when double.tryParse(s) != null =>
-        double.parse(s) * 0.75,
+      final String s when double.tryParse(s) != null => double.parse(s) * 0.75,
       _ => null,
     };
     return pw.TextSpan(
@@ -738,8 +770,18 @@ class PrepPlanPdf {
   /// ersetzen, alles Übrige (z. B. Emojis) entfernen.
   static String _safe(String s) {
     const map = {
-      '„': '"', '“': '"', '”': '"', '‚': "'", '‘': "'", '’': "'",
-      '–': '-', '—': '-', '…': '...', '•': '·', '€': 'EUR', ' ': ' ',
+      '„': '"',
+      '“': '"',
+      '”': '"',
+      '‚': "'",
+      '‘': "'",
+      '’': "'",
+      '–': '-',
+      '—': '-',
+      '…': '...',
+      '•': '·',
+      '€': 'EUR',
+      ' ': ' ',
     };
     final b = StringBuffer();
     for (final r in s.runes) {
@@ -758,7 +800,9 @@ class PrepPlanPdf {
 /// Plan als WhatsApp-Text (wie im Coach Studio): je Tag eine Trennlinie,
 /// je Termin Anlass, Treffpunkt, Beginn, Adresse, Vermerk.
 String prepPlanWhatsAppText(PrepPlan plan, {String? teamName}) {
-  final lines = <String>['*${plan.title.isEmpty ? 'Vorbereitungsplan' : plan.title}*'];
+  final lines = <String>[
+    '*${plan.title.isEmpty ? 'Vorbereitungsplan' : plan.title}*',
+  ];
   if (plan.subtitle?.trim().isNotEmpty ?? false) {
     lines.add('_${plan.subtitle!.trim()}_');
   }
@@ -795,7 +839,8 @@ String prepPlanWhatsAppText(PrepPlan plan, {String? teamName}) {
       headline = (opp != null && opp.isNotEmpty) ? '$tag vs. *$opp*' : tag;
     } else if (e.anlass == PrepAnlass.training) {
       final extra = e.customAnlassLabel?.trim();
-      headline = (extra != null &&
+      headline =
+          (extra != null &&
               extra.isNotEmpty &&
               extra.toLowerCase() != 'training')
           ? '*Training* _($extra)_'
