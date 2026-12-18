@@ -568,7 +568,8 @@ class _StatsStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final spiele = entries.where((e) => e.isSpiel).toList();
+    // Pflichtspiele zählen nicht in die Bilanz.
+    final spiele = entries.where((e) => e.isSpiel && !e.pflichtspiel).toList();
     final home = spiele.where((e) => e.venue == PrepVenue.home).length;
     final away = spiele.where((e) => e.venue == PrepVenue.away).length;
     final training = entries
@@ -1543,6 +1544,16 @@ class _EntrySheetState extends State<_EntrySheet> {
               title: const Text('Fraglich'),
               subtitle: const Text('Termin steht noch nicht fest'),
             ),
+            if (spiel)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.emoji_events_outlined),
+                value: _e.pflichtspiel,
+                onChanged: (v) =>
+                    setState(() => _e = _e.copyWith(pflichtspiel: v)),
+                title: const Text('Pflichtspiel'),
+                subtitle: const Text('Zählt nicht in die Vorbereitungsbilanz'),
+              ),
             const SizedBox(height: 8),
             FilledButton(
               style: FilledButton.styleFrom(

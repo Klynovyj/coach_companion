@@ -557,6 +557,18 @@ class PrepPlanPdf {
             ],
           ),
         ),
+        if (e.pflichtspiel) ...[
+          pw.SizedBox(height: 3),
+          pw.Text(
+            'PFLICHTSPIEL',
+            style: pw.TextStyle(
+              fontSize: px(8.5),
+              fontWeight: pw.FontWeight.bold,
+              color: _pitch700,
+              letterSpacing: px(8.5) * 0.1,
+            ),
+          ),
+        ],
         if (e.zusatz != null) ...[
           pw.SizedBox(height: 3),
           pw.Text(
@@ -625,7 +637,9 @@ class PrepPlanPdf {
     // Sechs Kacheln mit exakt gleicher Breite (unabhängig vom Textinhalt).
     const gap = 6.0;
     final cardW = width / 6 - gap;
-    bool spiel(PrepPlanEntry e) => e.anlass == PrepAnlass.spiel;
+    // Pflichtspiele zählen nicht in die Bilanz.
+    bool spiel(PrepPlanEntry e) =>
+        e.anlass == PrepAnlass.spiel && !e.pflichtspiel;
     final total = entries.length;
     final home = entries
         .where((e) => spiel(e) && e.venue == PrepVenue.home)
@@ -989,6 +1003,7 @@ String prepPlanWhatsAppText(PrepPlan plan, {String? teamName}) {
       headline = '*${e.anlassLabel}*';
     }
     if (e.tentative) headline += '  ❓ _fraglich_';
+    if (e.pflichtspiel) headline += '  🏆 _Pflichtspiel_';
     lines.add('• $headline');
     final meetT = visiblePrepTime(e.meetTime);
     final startT = visiblePrepTime(e.time);

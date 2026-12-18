@@ -49,6 +49,7 @@ class PrepPlanEntry {
     this.meetLocation,
     this.notes,
     this.tentative = false,
+    this.pflichtspiel = false,
   });
 
   final String id;
@@ -73,6 +74,9 @@ class PrepPlanEntry {
 
   /// „Fraglich" – Termin steht noch nicht fest.
   final bool tentative;
+
+  /// Pflichtspiel – zählt nicht in die Vorbereitungsbilanz.
+  final bool pflichtspiel;
 
   DateTime? get day => DateTime.tryParse(date);
   bool get isSpiel => anlass == PrepAnlass.spiel;
@@ -109,6 +113,7 @@ class PrepPlanEntry {
     Object? meetLocation = _unset,
     Object? notes = _unset,
     bool? tentative,
+    bool? pflichtspiel,
   }) => PrepPlanEntry(
     id: id,
     date: date ?? this.date,
@@ -126,6 +131,7 @@ class PrepPlanEntry {
         : meetLocation as String?,
     notes: identical(notes, _unset) ? this.notes : notes as String?,
     tentative: tentative ?? this.tentative,
+    pflichtspiel: pflichtspiel ?? this.pflichtspiel,
   );
 
   Map<String, dynamic> toJson() => {
@@ -141,6 +147,7 @@ class PrepPlanEntry {
     if (meetLocation != null) 'meetLocation': meetLocation,
     if (notes != null) 'notes': notes,
     if (tentative) 'tentative': true,
+    if (pflichtspiel) 'pflichtspiel': true,
   };
 
   factory PrepPlanEntry.fromJson(Map<String, dynamic> j) {
@@ -176,6 +183,7 @@ class PrepPlanEntry {
       meetLocation: s('meetLocation'),
       notes: s('notes'),
       tentative: j['tentative'] == true,
+      pflichtspiel: j['pflichtspiel'] == true,
     );
   }
 }
@@ -251,7 +259,8 @@ class PrepPlan {
       entries: list is List
           ? [
               for (final e in list)
-                if (e is Map) PrepPlanEntry.fromJson(Map<String, dynamic>.from(e)),
+                if (e is Map)
+                  PrepPlanEntry.fromJson(Map<String, dynamic>.from(e)),
             ]
           : const [],
       createdAt: j['createdAt'] as String?,
