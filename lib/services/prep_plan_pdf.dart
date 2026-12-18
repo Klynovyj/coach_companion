@@ -71,7 +71,7 @@ class PrepPlanPdf {
 
     // Immer EINE Seite: passt der Inhalt nicht, wird er verkleinert, statt dass
     // die Bilanz auf eine zweite Seite rutscht.
-    const margin = 12 * PdfPageFormat.mm;
+    const margin = 8 * PdfPageFormat.mm;
     final contentWidth = PdfPageFormat.a4.width - 2 * margin;
     doc.addPage(
       pw.Page(
@@ -121,7 +121,7 @@ class PrepPlanPdf {
                     child: footer,
                   ),
                 pw.SizedBox(height: px(14)),
-                _stats(plan.entries),
+                _stats(plan.entries, contentWidth),
               ],
             ),
           ),
@@ -603,7 +603,10 @@ class PrepPlanPdf {
   }
 
   // ----------------------------------------------------------------- Bilanz
-  static pw.Widget _stats(List<PrepPlanEntry> entries) {
+  static pw.Widget _stats(List<PrepPlanEntry> entries, double width) {
+    // Sechs Kacheln mit exakt gleicher Breite (unabhängig vom Textinhalt).
+    const gap = 6.0;
+    final cardW = width / 6 - gap;
     bool spiel(PrepPlanEntry e) => e.anlass == PrepAnlass.spiel;
     final total = entries.length;
     final home = entries
@@ -632,55 +635,58 @@ class PrepPlanPdf {
       required PdfColor border,
       bool dashed = false,
       PdfColor? labelColor,
-    }) => pw.Expanded(
-      child: pw.Container(
+    }) => pw.Padding(
+      padding: const pw.EdgeInsets.only(right: gap),
+      child: pw.SizedBox(
+        width: cardW,
         height: 66,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 3),
-        padding: pw.EdgeInsets.symmetric(horizontal: px(8), vertical: px(6)),
-        decoration: pw.BoxDecoration(
-          color: bg,
-          border: pw.Border.all(
-            color: border,
-            width: 0.75,
-            style: dashed ? pw.BorderStyle.dashed : pw.BorderStyle.solid,
+        child: pw.Container(
+          padding: pw.EdgeInsets.symmetric(horizontal: px(8), vertical: px(6)),
+          decoration: pw.BoxDecoration(
+            color: bg,
+            border: pw.Border.all(
+              color: border,
+              width: 0.75,
+              style: dashed ? pw.BorderStyle.dashed : pw.BorderStyle.solid,
+            ),
+            borderRadius: pw.BorderRadius.circular(3),
           ),
-          borderRadius: pw.BorderRadius.circular(3),
-        ),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.FittedBox(
-              fit: pw.BoxFit.scaleDown,
-              alignment: pw.Alignment.centerLeft,
-              child: pw.Text(
-                label.toUpperCase(),
-                style: pw.TextStyle(
-                  fontSize: px(9.5),
-                  fontWeight: pw.FontWeight.bold,
-                  color: labelColor ?? _gray600,
-                  letterSpacing: px(9.5) * 0.08,
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.FittedBox(
+                fit: pw.BoxFit.scaleDown,
+                alignment: pw.Alignment.centerLeft,
+                child: pw.Text(
+                  label.toUpperCase(),
+                  style: pw.TextStyle(
+                    fontSize: px(9.5),
+                    fontWeight: pw.FontWeight.bold,
+                    color: labelColor ?? _gray600,
+                    letterSpacing: px(9.5) * 0.08,
+                  ),
                 ),
               ),
-            ),
-            pw.SizedBox(height: 2),
-            pw.Text(
-              value,
-              style: pw.TextStyle(
-                fontSize: px(24),
-                fontWeight: pw.FontWeight.bold,
-                color: _title,
+              pw.SizedBox(height: 2),
+              pw.Text(
+                value,
+                style: pw.TextStyle(
+                  fontSize: px(24),
+                  fontWeight: pw.FontWeight.bold,
+                  color: _title,
+                ),
               ),
-            ),
-            // Unterzeile immer (ggf. leer) → alle Karten gleich hoch.
-            pw.Text(
-              sub ?? ' ',
-              style: pw.TextStyle(
-                fontSize: px(8.5),
-                fontWeight: pw.FontWeight.bold,
-                color: _gray600,
+              // Unterzeile immer (ggf. leer) → alle Karten gleich hoch.
+              pw.Text(
+                sub ?? ' ',
+                style: pw.TextStyle(
+                  fontSize: px(8.5),
+                  fontWeight: pw.FontWeight.bold,
+                  color: _gray600,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
