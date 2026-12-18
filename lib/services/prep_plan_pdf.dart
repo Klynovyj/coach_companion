@@ -34,8 +34,7 @@ class PrepPlanPdf {
   static const _amberBg = PdfColor.fromInt(0xFFFEF3C7);
   static const _amberText = PdfColor.fromInt(0xFF92400E);
   // Klar & modern: Akzentbalken links je Termintyp, Kopfband dunkelgrün.
-  static const _accentHome = PdfColor.fromInt(0xFF15803D);
-  static const _accentAway = PdfColor.fromInt(0xFFEA580C);
+  static const _accentSpiel = PdfColor.fromInt(0xFF15803D);
   static const _accentTraining = PdfColor.fromInt(0xFF94A3B8);
   static const _onBandSub = PdfColor.fromInt(0xFFBBF7D0);
   static const _onBandMuted = PdfColor.fromInt(0xFFD1FAE5);
@@ -334,13 +333,8 @@ class PrepPlanPdf {
   }) {
     // Kein Farbfeld mehr: Zeilen weiß, der Akzentbalken links zeigt den Typ.
     const tint = PdfColors.white;
-    final accent = e.venue == PrepVenue.home
-        ? _accentHome
-        : e.venue == PrepVenue.away
-        ? _accentAway
-        : e.isSpiel
-        ? _gray
-        : _accentTraining;
+    // Nur Spiel vs. Training: Heim/Auswärts steht in der H/A-Spalte.
+    final accent = e.isSpiel ? _accentSpiel : _accentTraining;
     final tentative = e.tentative;
     final italic = tentative ? pw.FontStyle.italic : pw.FontStyle.normal;
     PdfColor c(PdfColor normal) => tentative ? _gray : normal;
