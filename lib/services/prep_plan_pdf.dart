@@ -32,6 +32,12 @@ class PrepPlanPdf {
   static const _amber = PdfColor.fromInt(0xFFD97706);
   static const _amberBg = PdfColor.fromInt(0xFFFEF3C7);
   static const _amberText = PdfColor.fromInt(0xFF92400E);
+  // Klar & modern: Akzentbalken links je Termintyp, Kopfband dunkelgrün.
+  static const _accentHome = PdfColor.fromInt(0xFF15803D);
+  static const _accentAway = PdfColor.fromInt(0xFFEA580C);
+  static const _accentTraining = PdfColor.fromInt(0xFF94A3B8);
+  static const _onBandSub = PdfColor.fromInt(0xFFBBF7D0);
+  static const _onBandMuted = PdfColor.fromInt(0xFFD1FAE5);
 
   /// CSS-Pixel → PDF-Punkte (96 dpi → 72 dpi).
   static double px(double v) => v * 0.75;
@@ -130,9 +136,15 @@ class PrepPlanPdf {
     String? teamName,
     pw.ImageProvider? logo,
   ) {
-    final logoBox = pw.SizedBox(
-      width: px(96),
-      height: px(96),
+    // Logo auf weißem Kreis: wirkt auf dem dunklen Kopfband sauber.
+    final logoBox = pw.Container(
+      width: px(104),
+      height: px(104),
+      padding: pw.EdgeInsets.all(px(8)),
+      decoration: const pw.BoxDecoration(
+        color: PdfColors.white,
+        shape: pw.BoxShape.circle,
+      ),
       child: logo != null
           ? pw.Image(logo, fit: pw.BoxFit.contain)
           : pw.Center(
@@ -154,8 +166,12 @@ class PrepPlanPdf {
     );
     final sub = plan.subtitle?.trim();
     return pw.Container(
-      padding: const pw.EdgeInsets.only(bottom: 4 * PdfPageFormat.mm),
-      margin: const pw.EdgeInsets.only(bottom: 4 * PdfPageFormat.mm),
+      padding: pw.EdgeInsets.all(px(18)),
+      margin: const pw.EdgeInsets.only(bottom: 14),
+      decoration: pw.BoxDecoration(
+        color: _pitch800,
+        borderRadius: pw.BorderRadius.circular(6),
+      ),
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
@@ -168,9 +184,9 @@ class PrepPlanPdf {
                 pw.Text(
                   _safe(plan.title),
                   style: pw.TextStyle(
-                    fontSize: px(22),
+                    fontSize: px(27),
                     fontWeight: pw.FontWeight.bold,
-                    color: _title,
+                    color: PdfColors.white,
                     lineSpacing: 1,
                   ),
                 ),
@@ -179,10 +195,10 @@ class PrepPlanPdf {
                   pw.Text(
                     _safe(sub.toUpperCase()),
                     style: pw.TextStyle(
-                      fontSize: px(9.5),
+                      fontSize: px(10.5),
                       fontWeight: pw.FontWeight.bold,
-                      color: _pitch700,
-                      letterSpacing: px(9.5) * 0.12,
+                      color: _onBandSub,
+                      letterSpacing: px(10.5) * 0.12,
                     ),
                   ),
                 ],
@@ -191,10 +207,10 @@ class PrepPlanPdf {
                   pw.Text(
                     _safe(teamName.toUpperCase()),
                     style: pw.TextStyle(
-                      fontSize: px(9.5),
+                      fontSize: px(10),
                       fontWeight: pw.FontWeight.bold,
-                      color: _gray600,
-                      letterSpacing: px(9.5) * 0.12,
+                      color: _onBandMuted,
+                      letterSpacing: px(10) * 0.12,
                     ),
                   ),
                 ],
@@ -254,13 +270,15 @@ class PrepPlanPdf {
   }
 
   static pw.TableRow _row(PrepPlanEntry e, {required bool last}) {
-    final tint = e.venue == PrepVenue.home
-        ? _rowHome
+    // Kein Farbfeld mehr: Zeilen weiß, der Akzentbalken links zeigt den Typ.
+    const tint = PdfColors.white;
+    final accent = e.venue == PrepVenue.home
+        ? _accentHome
         : e.venue == PrepVenue.away
-        ? _rowAway
-        : e.anlass == PrepAnlass.training
-        ? _rowTraining
-        : PdfColors.white;
+        ? _accentAway
+        : e.isSpiel
+        ? _gray
+        : _accentTraining;
     final tentative = e.tentative;
     final italic = tentative ? pw.FontStyle.italic : pw.FontStyle.normal;
     PdfColor c(PdfColor normal) => tentative ? _gray : normal;
@@ -279,13 +297,16 @@ class PrepPlanPdf {
       decoration: pw.BoxDecoration(
         border: pw.Border(
           bottom: bottom,
-          // „Fraglich": dicke gestrichelte Amber-Kante links an der Zeile.
-          left: first && tentative
-              ? const pw.BorderSide(
-                  color: _amber,
-                  width: 3,
-                  style: pw.BorderStyle.dashed,
-                )
+          // Akzentbalken links (Heim grün, Auswärts orange, Training grau);
+          // „Fraglich" bleibt die gestrichelte Amber-Kante.
+          left: first
+              ? (tentative
+                    ? const pw.BorderSide(
+                        color: _amber,
+                        width: 3,
+                        style: pw.BorderStyle.dashed,
+                      )
+                    : pw.BorderSide(color: accent, width: 4))
               : lineSide,
           right: lastCol ? lineSide : pw.BorderSide.none,
         ),
@@ -294,25 +315,25 @@ class PrepPlanPdf {
     );
 
     final dataStyle = pw.TextStyle(
-      fontSize: px(11.5),
+      fontSize: px(13.5),
       fontWeight: pw.FontWeight.bold,
       color: c(_text),
       fontStyle: italic,
     );
     final bodyStyle = pw.TextStyle(
-      fontSize: px(11),
+      fontSize: px(12.5),
       color: c(_text),
       fontStyle: italic,
     );
     final labelStyle = pw.TextStyle(
-      fontSize: px(9),
+      fontSize: px(10),
       color: _gray,
       fontStyle: italic,
     );
     final anlassStyle = pw.TextStyle(
-      fontSize: 10.5,
+      fontSize: 11.5,
       fontWeight: pw.FontWeight.bold,
-      letterSpacing: 10.5 * 0.06,
+      letterSpacing: 11.5 * 0.06,
       color: c(_ink900),
       fontStyle: italic,
     );
@@ -369,7 +390,7 @@ class PrepPlanPdf {
             pw.Text(
               d == null ? '-' : '${d.day}',
               style: pw.TextStyle(
-                fontSize: px(20),
+                fontSize: px(23),
                 fontWeight: pw.FontWeight.bold,
                 color: c(_title),
                 fontStyle: italic,
@@ -518,7 +539,7 @@ class PrepPlanPdf {
       PdfColor? labelColor,
     }) => pw.Expanded(
       child: pw.Container(
-        height: 58,
+        height: 66,
         margin: const pw.EdgeInsets.symmetric(horizontal: 3),
         padding: pw.EdgeInsets.symmetric(horizontal: px(8), vertical: px(6)),
         decoration: pw.BoxDecoration(
@@ -539,10 +560,10 @@ class PrepPlanPdf {
               child: pw.Text(
                 label.toUpperCase(),
                 style: pw.TextStyle(
-                  fontSize: px(8),
+                  fontSize: px(9.5),
                   fontWeight: pw.FontWeight.bold,
-                  color: labelColor ?? _gray,
-                  letterSpacing: px(8) * 0.08,
+                  color: labelColor ?? _gray600,
+                  letterSpacing: px(9.5) * 0.08,
                 ),
               ),
             ),
@@ -550,7 +571,7 @@ class PrepPlanPdf {
             pw.Text(
               value,
               style: pw.TextStyle(
-                fontSize: px(18),
+                fontSize: px(24),
                 fontWeight: pw.FontWeight.bold,
                 color: _title,
               ),
