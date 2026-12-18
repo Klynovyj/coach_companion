@@ -10,6 +10,7 @@ import '../models/lineup.dart';
 import '../models/match.dart';
 import '../models/player.dart';
 import '../models/player_stat.dart';
+import '../services/lineup_autofill.dart';
 import '../services/share_service.dart';
 import '../state/app_state.dart';
 import '../widgets/pitch_field.dart';
@@ -159,6 +160,20 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
         final allowed = {for (final p in nominated) p.id};
         _starters.removeWhere((pid, _) => !allowed.contains(pid));
         _bench.removeWhere((pid) => !allowed.contains(pid));
+      }
+      // Vorbefüllung: nur bei leerer Aufstellung. Nominierte Stammspieler landen
+      // auf ihrer Startrolle, alle übrigen nominierten Spieler auf der Bank.
+      // Gespeichert wird erst, wenn der Trainer speichert.
+      if (_starters.isEmpty && _bench.isEmpty && nominated.isNotEmpty) {
+        final auto = autofillLineup(
+          nominated: nominated,
+          slotLabels: [for (final s in slots) s.label],
+        );
+        for (final e in auto.slotOf.entries) {
+          final s = slots[e.value];
+          _starters[e.key] = Offset(s.x, s.y);
+        }
+        _bench.addAll(auto.bench);
       }
       _loading = false;
     });

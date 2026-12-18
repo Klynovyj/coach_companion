@@ -28,6 +28,10 @@ class Player {
   /// Gehört zur Stammelf (Stamm-11)?
   final bool isStarter;
 
+  /// Rolle, auf der ein Stamm-11-Spieler startet (eine Position aus
+  /// [kPositionOptions]). Nur sinnvoll, wenn [isStarter] gesetzt ist.
+  final String? startRole;
+
   /// Rolle im Trainerteam (z.B. „Trainer", „Co-Trainer"); null = Spieler.
   final String? staffRole;
 
@@ -105,6 +109,7 @@ class Player {
     this.wishPosition,
     this.strongFoot,
     this.isStarter = false,
+    this.startRole,
     this.staffRole,
     this.status = PlayerStatus.fit,
     this.baseStatus = PlayerStatus.fit,
@@ -168,6 +173,8 @@ class Player {
     String? strongFoot,
     bool clearStrongFoot = false,
     bool? isStarter,
+    String? startRole,
+    bool clearStartRole = false,
     String? staffRole,
     bool clearStaffRole = false,
     PlayerStatus? status,
@@ -203,6 +210,7 @@ class Player {
           : (wishPosition ?? this.wishPosition),
       strongFoot: clearStrongFoot ? null : (strongFoot ?? this.strongFoot),
       isStarter: isStarter ?? this.isStarter,
+      startRole: clearStartRole ? null : (startRole ?? this.startRole),
       staffRole: clearStaffRole ? null : (staffRole ?? this.staffRole),
       status: status ?? this.status,
       baseStatus: baseStatus ?? this.baseStatus,
@@ -237,6 +245,7 @@ class Player {
     'wish_position': wishPosition,
     'strong_foot': strongFoot,
     'is_starter': isStarter ? 1 : 0,
+    'start_role': startRole,
     'staff_role': staffRole,
     'status': status.storageKey,
     'base_status': baseStatus.storageKey,
@@ -272,6 +281,7 @@ class Player {
     wishPosition: m['wish_position'] as String?,
     strongFoot: m['strong_foot'] as String?,
     isStarter: (m['is_starter'] as int? ?? 0) == 1,
+    startRole: m['start_role'] as String?,
     staffRole: m['staff_role'] as String?,
     status: PlayerStatus.fromKey(m['status'] as String?),
     // Grundstatus: fehlt er (Altzeile/Altschema), aus dem Status ableiten

@@ -19,6 +19,7 @@ import '../models/player_rating.dart';
 import '../models/player_stat.dart';
 import '../models/player_talk.dart';
 import '../models/team.dart';
+import '../services/lineup_autofill.dart';
 import '../services/share_service.dart';
 import '../state/app_state.dart';
 import '../widgets/absence_actions.dart';
@@ -487,8 +488,61 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
       selected: p.isStarter,
       showCheckmark: true,
       visualDensity: VisualDensity.compact,
-      onSelected: (v) => _apply(p.copyWith(isStarter: v)),
+      onSelected: (v) => _toggleStarter(context, p, v),
     );
+  }
+
+  /// Stamm 11 an/aus. Pro Team höchstens [kMaxStarterFlags] Spieler. Beim
+  /// Abschalten entfällt die Startrolle.
+  Future<void> _toggleStarter(BuildContext context, Player p, bool v) async {
+    final state = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    if (v) {
+      final team = await state.playersOf(p.teamId);
+      final count = team.where((x) => x.id != p.id && x.isStarter).length;
+      if (count >= kMaxStarterFlags) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Höchstens $kMaxStarterFlags Stammspieler pro Team – erst einen anderen abwählen.',
+            ),
+          ),
+        );
+        return;
+      }
+      await _apply(p.copyWith(isStarter: true));
+    } else {
+      await _apply(p.copyWith(isStarter: false, clearStartRole: true));
+    }
+  }
+
+  /// Startrolle: genau eine Position, auf der der Stamm-11-Spieler startet.
+  /// Erscheint nur bei Stamm 11.
+  Widget _startRoleMenu(BuildContext context, Player p) {
+    final r = p.startRole;
+    final scheme = Theme.of(context).colorScheme;
+    return PopupMenuButton<String>(
+      tooltip: 'Startrolle wählen',
+      onSelected: (pos) => _setStartRole(p, pos),
+      itemBuilder: (_) => [
+        for (final pos in kPositionOptions)
+          PopupMenuItem(value: pos, child: Text(pos)),
+      ],
+      child: _editChip(
+        context,
+        label: r == null ? 'Startrolle wählen' : 'Startrolle $r',
+        side: r == null ? scheme.error : scheme.primary,
+      ),
+    );
+  }
+
+  /// Setzt die Startrolle. Sie gehört immer zu den Positionen, die der Spieler
+  /// spielen kann ("Kann spielen"), daher wird sie dort ergänzt.
+  Future<void> _setStartRole(Player p, String pos) async {
+    final positions = p.positions.contains(pos)
+        ? p.positions
+        : [...p.positions, pos];
+    await _apply(p.copyWith(startRole: pos, positions: positions));
   }
 
   /// Gesamt-Bewertung (über alle Spiele).
@@ -771,13 +825,17 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
           spacing: 8,
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
-          children: [_captainMenu(context, p), _starterChip(context, p)],
+          children: [
+            _captainMenu(context, p),
+            _starterChip(context, p),
+            if (p.isStarter) _startRoleMenu(context, p),
+          ],
         ),
       ],
     );
   }
 
-  /// Aktuelle Position(en) als Mehrfachauswahl (zusätzlich zum Freitext oben).
+  /// Positionen, die der Spieler spielen kann, als Mehrfachauswahl.
   Widget _positionsField(BuildContext context, Player p) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -785,7 +843,7 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 6),
           child: Text(
-            'Aktuelle Position(en)',
+            'Kann spielen',
             style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
           ),
         ),
@@ -806,7 +864,13 @@ class _PlayerDetailScreenState extends State<PlayerDetailScreen> {
                   } else {
                     next.remove(pos);
                   }
-                  _apply(p.copyWith(positions: next));
+                  // Wird die Startrolle abgewählt, entfällt sie.
+                  final dropRole = !sel && p.startRole == pos;
+                  _apply(
+                    dropRole
+                        ? p.copyWith(positions: next, clearStartRole: true)
+                        : p.copyWith(positions: next),
+                  );
                 },
               ),
           ],

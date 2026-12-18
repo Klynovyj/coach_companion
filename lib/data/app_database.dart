@@ -22,7 +22,7 @@ class AppDatabase {
   Database? _db;
 
   static const _dbName = 'coach_companion.db';
-  static const _dbVersion = 72;
+  static const _dbVersion = 73;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -583,6 +583,10 @@ class AppDatabase {
       await db.execute(_statGroupsTableSql);
       await db.execute(_statTemplatesTableSql);
     }
+    // v72 -> v73: Rolle der Stamm-11-Spieler (eine Position, auf der er startet).
+    if (oldV < 73) {
+      await db.execute('ALTER TABLE players ADD COLUMN start_role TEXT');
+    }
     // v7 -> v8: Spieler-Notizen, Mannschafts-Termine + Teilnahme.
     if (oldV < 8) {
       await db.execute(_playerNotesTableSql);
@@ -1048,6 +1052,7 @@ class AppDatabase {
         birthdate TEXT,
         positions TEXT,
         is_starter INTEGER NOT NULL DEFAULT 0,
+        start_role TEXT,
         staff_role TEXT,
         external_id TEXT,
         photo_path TEXT,
