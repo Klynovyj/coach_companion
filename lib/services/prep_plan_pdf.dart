@@ -108,7 +108,7 @@ class PrepPlanPdf {
                   )
                 else
                   // Gleiche Reihenfolge wie in der App: chronologisch.
-                  _table(sortedPrepEntries(plan.entries)),
+                  _table(sortedPrepEntries(plan.entries), contentWidth),
                 if (footer != null)
                   pw.Padding(
                     padding: pw.EdgeInsets.fromLTRB(
@@ -272,7 +272,18 @@ class PrepPlanPdf {
     return key == null ? '' : 'KW ${key % 100}';
   }
 
-  static pw.Widget _table(List<PrepPlanEntry> entries) {
+  /// Schriftfarbe der KW-Beschriftung je Woche (dunkler Ton zum Farbfeld).
+  static const _weekInks = <PdfColor>[
+    PdfColor.fromInt(0xFF166534), // grün
+    PdfColor.fromInt(0xFF1E40AF), // blau
+    PdfColor.fromInt(0xFF92400E), // gelb/braun
+    PdfColor.fromInt(0xFF5B21B6), // violett
+  ];
+
+  /// Tabelle: Kopfzeile, dann je Kalenderwoche ein Block. Der Block legt
+  /// Farbfeld (unten), Zeilen mit Linien (Mitte) und die mittige KW-Angabe
+  /// (oben) übereinander.
+  static pw.Widget _table(List<PrepPlanEntry> entries, double width) {
     final headStyle = pw.TextStyle(
       color: PdfColors.white,
       fontSize: px(9),
@@ -291,46 +302,81 @@ class PrepPlanPdf {
       child: pw.Text(t, style: headStyle),
     );
 
-    final rows = <pw.TableRow>[
-      pw.TableRow(
-        decoration: const pw.BoxDecoration(color: _green),
-        children: [
-          th('DATUM', first: true),
-          th('TREFFPUNKT'),
-          th('ANLASS / DETAILS'),
-          th('H / A'),
-          th('BEGINN'),
-          pw.SizedBox(),
-        ],
-      ),
-    ];
-    // Jede Kalenderwoche bekommt einen eigenen Farbstreifen am rechten Rand;
-    // die Woche ist daran als Block erkennbar.
+    final header = pw.Table(
+      columnWidths: _colW,
+      children: [
+        pw.TableRow(
+          decoration: const pw.BoxDecoration(color: _green),
+          children: [
+            th('DATUM', first: true),
+            th('TREFFPUNKT'),
+            th('ANLASS / DETAILS'),
+            th('H / A'),
+            th('BEGINN'),
+            pw.SizedBox(),
+          ],
+        ),
+      ],
+    );
+
+    final blocks = <pw.Widget>[header];
     final groups = _groupByWeek(entries);
     for (var g = 0; g < groups.length; g++) {
       final group = groups[g];
-      final tint = _weekTints[g % _weekTints.length];
-      final mid = (group.length - 1) ~/ 2;
-      for (var i = 0; i < group.length; i++) {
-        rows.add(
-          _row(
-            group[i],
-            strong: i == group.length - 1,
-            kwTint: tint,
-            kwLabel: i == mid ? _weekLabel(group.first) : '',
-          ),
-        );
-      }
+      final slot = g % _weekTints.length;
+      final rows = <pw.TableRow>[
+        for (var i = 0; i < group.length; i++)
+          _row(group[i], strong: i == group.length - 1),
+      ];
+      final kwLeft = width - _kwW;
+      blocks.add(
+        pw.Stack(
+          children: [
+            // Farbfeld der Woche (liegt unter Tabelle und Linien).
+            pw.Positioned(
+              left: kwLeft,
+              top: 0,
+              right: 0,
+              bottom: 0,
+              child: pw.Container(color: _weekTints[slot]),
+            ),
+            pw.Table(columnWidths: _colW, children: rows),
+            // KW-Angabe: mittig über die ganze Woche.
+            pw.Positioned(
+              left: kwLeft,
+              top: 0,
+              right: 0,
+              bottom: 0,
+              child: pw.Column(
+                mainAxisAlignment: pw.MainAxisAlignment.center,
+                children: [
+                  pw.Transform.rotateBox(
+                    angle: math.pi / 2,
+                    child: pw.Text(
+                      _weekLabel(group.first),
+                      maxLines: 1,
+                      style: pw.TextStyle(
+                        fontSize: px(8),
+                        fontWeight: pw.FontWeight.bold,
+                        color: _weekInks[slot],
+                        letterSpacing: px(8) * 0.06,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
     }
-    return pw.Table(columnWidths: _colW, children: rows);
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: blocks,
+    );
   }
 
-  static pw.TableRow _row(
-    PrepPlanEntry e, {
-    required bool strong,
-    required PdfColor kwTint,
-    required String kwLabel,
-  }) {
+  static pw.TableRow _row(PrepPlanEntry e, {required bool strong}) {
     // Kein Farbfeld mehr: Zeilen weiß, der Akzentbalken links zeigt den Typ.
     const tint = PdfColors.white;
     // Nur Spiel vs. Training: Heim/Auswärts steht in der H/A-Spalte.
@@ -562,37 +608,10 @@ class PrepPlanPdf {
         cell(venueCell),
         // Beginn mit rechter Linie: die senkrechte Trennung zur KW-Spalte.
         cell(startCell, lastCol: true),
-        // KW-Zelle: Rahmen wie in den übrigen Spalten (Trennlinien durchgehend),
-        // die Wochenfarbe liegt innen, damit sie die Linien nicht überdeckt.
+        // KW-Spalte: nur der Rahmen; Farbe und KW-Angabe liegen im Block darüber.
         pw.Container(
           decoration: pw.BoxDecoration(
             border: pw.Border(left: lineSide, bottom: bottom),
-          ),
-          child: pw.Container(
-            color: kwTint,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-            // Beschriftung nur in der Mitte der Woche (sonst leer).
-            child: kwLabel.isEmpty
-                ? pw.SizedBox()
-                : pw.Column(
-                    mainAxisAlignment: pw.MainAxisAlignment.center,
-                    children: [
-                      // Senkrecht, von unten nach oben lesbar.
-                      pw.Transform.rotateBox(
-                        angle: math.pi / 2,
-                        child: pw.Text(
-                          kwLabel,
-                          maxLines: 1,
-                          style: pw.TextStyle(
-                            fontSize: px(8),
-                            fontWeight: pw.FontWeight.bold,
-                            color: _ink700,
-                            letterSpacing: px(8) * 0.06,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
           ),
         ),
       ],
