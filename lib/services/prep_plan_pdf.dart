@@ -623,10 +623,14 @@ class PrepPlanPdf {
         cell(venueCell),
         // Beginn mit rechter Linie: die senkrechte Trennung zur KW-Spalte.
         cell(startCell, lastCol: true),
-        // KW-Spalte: Linien laufen durch (gleiche Farbe wie die übrigen).
+        // KW-Spalte: nur die Wochen-Trennlinie läuft hindurch, nicht die
+        // Linie zwischen zwei Terminen derselben Woche.
         pw.Container(
           decoration: pw.BoxDecoration(
-            border: pw.Border(left: lineSide, bottom: bottom),
+            border: pw.Border(
+              left: lineSide,
+              bottom: strong ? bottom : pw.BorderSide.none,
+            ),
           ),
         ),
         // Rechte Leiste: gleiche Farbe wie die linke (Spiel / Training).
