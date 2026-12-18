@@ -1799,6 +1799,8 @@ class _StartelfGraphicScreenState extends State<StartelfGraphicScreen>
   // Zoom/Verschiebung des Canvas im Editor (nur Ansicht, nie im Export).
   final _editZoom = TransformationController();
   bool _editZoomed = false;
+  // Letzte Größe der Arbeitsfläche (für Zoom um die Mitte).
+  Size _canvasViewport = Size.zero;
   // Freier Editor für ALLE Grafiktypen (Ankündigung/Ergebnis/Startelf); im
   // reinen Branding-Design-Modus deaktiviert (eigenes Layout).
   // „Eigenes Branding“ (designMode) gibt es nicht mehr – immer der Editor.
@@ -9626,102 +9628,96 @@ class _StartelfGraphicScreenState extends State<StartelfGraphicScreen>
   }
 
   // --------------------------------------------------------------- Canvas
-  Widget _studioCanvas() => LayoutBuilder(
-    builder: (context, c) {
-      final viewport = Size(c.maxWidth, c.maxHeight);
-      return Stack(
-        children: [
-          Positioned.fill(
-            child: InteractiveViewer(
-              transformationController: _editZoom,
-              minScale: 1,
-              maxScale: 5,
-              onInteractionEnd: (_) {
-                final z = _editZoom.value.getMaxScaleOnAxis() > 1.0001;
-                if (z != _editZoomed) setState(() => _editZoomed = z);
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: SizedBox.expand(
-                  child: FittedBox(
-                    fit: BoxFit.contain,
-                    child: _previewStack(interactive: _aiPick == null),
+  // Zoom und Auswahl-Größe sitzen in einer Leiste ÜBER der Arbeitsfläche,
+  // nicht als Overlay auf dem Poster (dort verdeckten sie Titel und Knöpfe).
+  Widget _studioCanvas() => Column(
+    children: [
+      _canvasControls(),
+      Expanded(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            _canvasViewport = Size(c.maxWidth, c.maxHeight);
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: InteractiveViewer(
+                    transformationController: _editZoom,
+                    minScale: 1,
+                    maxScale: 5,
+                    onInteractionEnd: (_) {
+                      final z = _editZoom.value.getMaxScaleOnAxis() > 1.0001;
+                      if (z != _editZoomed) setState(() => _editZoomed = z);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: SizedBox.expand(
+                        child: FittedBox(
+                          fit: BoxFit.contain,
+                          child: _previewStack(interactive: _aiPick == null),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ),
-          // Gewähltes Element größer/kleiner (links oben).
-          if (_posterSel != null && _aiPick == null)
-            Positioned(
-              left: 8,
-              top: 8,
-              child: Material(
-                color: Theme.of(
-                  context,
-                ).colorScheme.primaryContainer.withValues(alpha: 0.95),
-                elevation: 2,
-                borderRadius: BorderRadius.circular(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Auswahl größer',
-                      icon: const Icon(Icons.add_circle_outline),
-                      onPressed: () => _scalePoster(_posterSel!, 1.1),
-                    ),
-                    Text(
-                      '${((_posterScale[_posterSel!] ?? 1.0) * 100).round()}%',
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                    IconButton(
-                      tooltip: 'Auswahl kleiner',
-                      icon: const Icon(Icons.remove_circle_outline),
-                      onPressed: () => _scalePoster(_posterSel!, 1 / 1.1),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          // Zoom-Knöpfe (rechts oben).
-          Positioned(
-            right: 8,
-            top: 8,
-            child: Material(
-              color: Theme.of(
-                context,
-              ).colorScheme.surface.withValues(alpha: 0.92),
-              elevation: 2,
-              borderRadius: BorderRadius.circular(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Vergrößern',
-                    icon: const Icon(Icons.zoom_in),
-                    onPressed: () => _zoomEditor(1.5, viewport),
-                  ),
-                  IconButton(
-                    tooltip: 'Verkleinern',
-                    icon: const Icon(Icons.zoom_out),
-                    onPressed: _editZoomed
-                        ? () => _zoomEditor(1 / 1.5, viewport)
-                        : null,
-                  ),
-                  if (_editZoomed)
-                    IconButton(
-                      tooltip: 'Ganzes Bild',
-                      icon: const Icon(Icons.fit_screen),
-                      onPressed: () => _zoomEditor(0, viewport),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      );
-    },
+              ],
+            );
+          },
+        ),
+      ),
+    ],
   );
+
+  /// Leiste über der Arbeitsfläche: Auswahl-Größe (nur bei gewähltem Element)
+  /// links, Zoom rechts.
+  Widget _canvasControls() {
+    final sel = _posterSel;
+    final viewport = _canvasViewport;
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            if (sel != null && _aiPick == null) ...[
+              IconButton(
+                tooltip: 'Auswahl kleiner',
+                icon: const Icon(Icons.remove_circle_outline),
+                onPressed: () => _scalePoster(sel, 1 / 1.1),
+              ),
+              Text(
+                '${((_posterScale[sel] ?? 1.0) * 100).round()}%',
+                style: const TextStyle(fontSize: 12),
+              ),
+              IconButton(
+                tooltip: 'Auswahl größer',
+                icon: const Icon(Icons.add_circle_outline),
+                onPressed: () => _scalePoster(sel, 1.1),
+              ),
+            ],
+            const Spacer(),
+            IconButton(
+              tooltip: 'Verkleinern',
+              icon: const Icon(Icons.zoom_out),
+              onPressed: _editZoomed
+                  ? () => _zoomEditor(1 / 1.5, viewport)
+                  : null,
+            ),
+            IconButton(
+              tooltip: 'Vergrößern',
+              icon: const Icon(Icons.zoom_in),
+              onPressed: () => _zoomEditor(1.5, viewport),
+            ),
+            if (_editZoomed)
+              IconButton(
+                tooltip: 'Ganzes Bild',
+                icon: const Icon(Icons.fit_screen),
+                onPressed: () => _zoomEditor(0, viewport),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildStudio() {
     final wide = MediaQuery.sizeOf(context).width >= 900;
