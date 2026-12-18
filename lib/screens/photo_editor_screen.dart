@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crop_your_image/crop_your_image.dart';
@@ -36,7 +37,10 @@ class PhotoEditorScreen extends StatefulWidget {
 
 class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   final _controller = CropController();
+  // Unverkleinertes (gedrehtes) Bild und die Vorschau-Fassung daraus.
+  late Uint8List _base = widget.imageBytes;
   late Uint8List _bytes = widget.imageBytes;
+  double _scale = 1.0; // Foto-Größe im Ausschnitt (1 = unverändert)
   int _rotation = 0; // nur für den Crop-Key beim Drehen
   double _brightness = 0; // -100..100
   double _contrast = 0; // -100..100
@@ -55,56 +59,107 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     return [c, 0, 0, 0, t, 0, c, 0, 0, t, 0, 0, c, 0, t, 0, 0, 0, 1, 0];
   }
 
-  /// Foto im Ausschnitt verkleinern: rundherum ein transparenter Rand, damit
-  /// das Bild kleiner erscheint (der Zuschneider zoomt nicht unter die
-  /// Bildgröße). Höchstens [_maxShrinkSteps]-mal.
-  static const _maxShrinkSteps = 3;
-  int _shrinkSteps = 0;
+  /// Kleinste Größe des Fotos im Ausschnitt (30 %).
+  static const _minScale = 0.3;
 
-  void _shrink() {
-    if (_busy || _shrinkSteps >= _maxShrinkSteps) return;
+  /// Längste Kante der Leinwand beim Verkleinern (Speicher-Grenze).
+  static const _maxCanvas = 4000;
+
+  /// [base] auf [scale] verkleinern: transparenter Rand drumherum, das Foto
+  /// selbst bleibt unverändert. Ergebnis als PNG.
+  Uint8List _padded(Uint8List base, double scale) {
+    if (scale >= 0.999) return base;
+    final decoded = img.decodeImage(base);
+    if (decoded == null) return base;
+    final w = decoded.width, h = decoded.height;
+    final longest = math.max(w, h);
+    // Leinwand nicht über die Grenze hinaus wachsen lassen.
+    final eff = longest / scale > _maxCanvas
+        ? math.max(scale, longest / _maxCanvas)
+        : scale;
+    final cw = (w / eff).round(), ch = (h / eff).round();
+    final canvas = img.Image(width: cw, height: ch, numChannels: 4);
+    img.fill(canvas, color: img.ColorRgba8(0, 0, 0, 0));
+    img.compositeImage(
+      canvas,
+      decoded,
+      dstX: (cw - w) ~/ 2,
+      dstY: (ch - h) ~/ 2,
+    );
+    return Uint8List.fromList(img.encodePng(canvas));
+  }
+
+  /// Vorschau neu aufbauen (nach Drehen oder Größenänderung).
+  void _rebuild() {
     try {
-      final decoded = img.decodeImage(_bytes);
-      if (decoded == null) return;
-      final w = decoded.width, h = decoded.height;
-      final cw = (w * 1.25).round(), ch = (h * 1.25).round();
-      final canvas = img.Image(width: cw, height: ch, numChannels: 4);
-      img.fill(canvas, color: img.ColorRgba8(0, 0, 0, 0));
-      img.compositeImage(
-        canvas,
-        decoded,
-        dstX: (cw - w) ~/ 2,
-        dstY: (ch - h) ~/ 2,
-      );
-      setState(() {
-        _bytes = Uint8List.fromList(img.encodePng(canvas));
-        _shrinkSteps++;
-        _rotation++; // neuer Crop-Key → Zuschneider baut sich neu auf
-        _ready = false; // wieder warten, bis bereit
-      });
+      _bytes = _padded(_base, _scale);
+      _rotation++; // neuer Crop-Key → Zuschneider baut sich neu auf
+      _ready = false; // wieder warten, bis bereit
     } catch (_) {
-      // Verkleinern fehlgeschlagen – Bild bleibt wie es war.
+      // Bild bleibt wie es war.
     }
   }
 
   Future<void> _rotate() async {
     setState(() => _busy = true);
     try {
-      final decoded = img.decodeImage(_bytes);
+      final decoded = img.decodeImage(_base);
       if (decoded != null) {
         final rotated = img.copyRotate(decoded, angle: 90);
         // Transparenz automatisch behalten (sonst würde JPEG Weiß hinterlegen).
         final alpha = widget.keepAlpha || rotated.hasAlpha;
-        _bytes = Uint8List.fromList(
+        _base = Uint8List.fromList(
           alpha ? img.encodePng(rotated) : img.encodeJpg(rotated, quality: 92),
         );
-        _rotation++;
-        _ready = false; // neuer Crop-Key → wieder warten, bis bereit
+        _rebuild();
       }
     } catch (_) {
       // Drehen fehlgeschlagen – Bild bleibt wie es war.
     }
     if (mounted) setState(() => _busy = false);
+  }
+
+  Widget _sizeRow() {
+    return Row(
+      children: [
+        const Icon(
+          Icons.photo_size_select_small,
+          color: Colors.white70,
+          size: 20,
+        ),
+        const SizedBox(width: 6),
+        const SizedBox(
+          width: 78,
+          child: Text(
+            'Größe',
+            style: TextStyle(color: Colors.white, fontSize: 13),
+          ),
+        ),
+        Expanded(
+          child: Slider(
+            key: const Key('photo-size-slider'),
+            value: _scale,
+            min: _minScale,
+            max: 1.0,
+            onChanged: _busy ? null : (v) => setState(() => _scale = v),
+            onChangeEnd: _busy
+                ? null
+                : (v) => setState(() {
+                    _scale = v;
+                    _rebuild();
+                  }),
+          ),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(
+            '${(_scale * 100).round()}%',
+            textAlign: TextAlign.right,
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+        ),
+      ],
+    );
   }
 
   void _onCropped(CropResult result) {
@@ -205,13 +260,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
         title: const Text('Foto bearbeiten'),
         actions: [
           IconButton(
-            tooltip: 'Kleiner (mit Rand)',
-            icon: const Icon(Icons.photo_size_select_small),
-            onPressed: (_busy || !_ready || _shrinkSteps >= _maxShrinkSteps)
-                ? null
-                : _shrink,
-          ),
-          IconButton(
             tooltip: 'Drehen',
             icon: const Icon(Icons.rotate_right),
             onPressed: _busy ? null : _rotate,
@@ -298,6 +346,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                     _contrast,
                     (v) => setState(() => _contrast = v),
                   ),
+                  _sizeRow(),
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
