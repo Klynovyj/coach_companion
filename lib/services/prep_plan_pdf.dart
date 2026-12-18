@@ -566,37 +566,40 @@ class PrepPlanPdf {
         cell(meetCell),
         cell(anlassCell),
         cell(venueCell),
-        cell(startCell),
-        // KW-Zelle: Hintergrund je Woche, Unterkante nur am Wochenende.
+        // Beginn mit rechter Linie: die senkrechte Trennung zur KW-Spalte.
+        cell(startCell, lastCol: true),
+        // KW-Zelle: Rahmen wie in den übrigen Spalten (Trennlinien durchgehend),
+        // die Wochenfarbe liegt innen, damit sie die Linien nicht überdeckt.
         pw.Container(
-          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
           decoration: pw.BoxDecoration(
-            color: kwTint,
-            // Gleiche Trennlinie wie in den übrigen Spalten (durchgehend).
             border: pw.Border(left: lineSide, bottom: bottom),
           ),
-          // Beschriftung nur in der Mitte der Woche (sonst leer).
-          child: kwLabel.isEmpty
-              ? pw.SizedBox()
-              : pw.Column(
-                  mainAxisAlignment: pw.MainAxisAlignment.center,
-                  children: [
-                    // Senkrecht, von unten nach oben lesbar (90° gegen den Uhrzeigersinn).
-                    pw.Transform.rotateBox(
-                      angle: math.pi / 2,
-                      child: pw.Text(
-                        kwLabel,
-                        maxLines: 1,
-                        style: pw.TextStyle(
-                          fontSize: px(8),
-                          fontWeight: pw.FontWeight.bold,
-                          color: _ink700,
-                          letterSpacing: px(8) * 0.06,
+          child: pw.Container(
+            color: kwTint,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+            // Beschriftung nur in der Mitte der Woche (sonst leer).
+            child: kwLabel.isEmpty
+                ? pw.SizedBox()
+                : pw.Column(
+                    mainAxisAlignment: pw.MainAxisAlignment.center,
+                    children: [
+                      // Senkrecht, von unten nach oben lesbar.
+                      pw.Transform.rotateBox(
+                        angle: math.pi / 2,
+                        child: pw.Text(
+                          kwLabel,
+                          maxLines: 1,
+                          style: pw.TextStyle(
+                            fontSize: px(8),
+                            fontWeight: pw.FontWeight.bold,
+                            color: _ink700,
+                            letterSpacing: px(8) * 0.06,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
       ],
     );
