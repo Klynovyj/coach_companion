@@ -311,13 +311,14 @@ class PrepPlanPdf {
     for (var g = 0; g < groups.length; g++) {
       final group = groups[g];
       final tint = _weekTints[g % _weekTints.length];
+      final mid = (group.length - 1) ~/ 2;
       for (var i = 0; i < group.length; i++) {
         rows.add(
           _row(
             group[i],
             strong: i == group.length - 1,
             kwTint: tint,
-            kwLabel: _weekLabel(group[i]),
+            kwLabel: i == mid ? _weekLabel(group.first) : '',
           ),
         );
       }
@@ -571,32 +572,31 @@ class PrepPlanPdf {
           padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 4),
           decoration: pw.BoxDecoration(
             color: kwTint,
-            border: pw.Border(
-              left: lineSide,
-              bottom: strong
-                  ? const pw.BorderSide(color: _green, width: 1.125)
-                  : pw.BorderSide.none,
-            ),
+            // Gleiche Trennlinie wie in den übrigen Spalten (durchgehend).
+            border: pw.Border(left: lineSide, bottom: bottom),
           ),
-          child: pw.Column(
-            mainAxisAlignment: pw.MainAxisAlignment.center,
-            children: [
-              // Senkrecht, von unten nach oben lesbar (90° gegen den Uhrzeigersinn).
-              pw.Transform.rotateBox(
-                angle: math.pi / 2,
-                child: pw.Text(
-                  kwLabel,
-                  maxLines: 1,
-                  style: pw.TextStyle(
-                    fontSize: px(8),
-                    fontWeight: pw.FontWeight.bold,
-                    color: _ink700,
-                    letterSpacing: px(8) * 0.06,
-                  ),
+          // Beschriftung nur in der Mitte der Woche (sonst leer).
+          child: kwLabel.isEmpty
+              ? pw.SizedBox()
+              : pw.Column(
+                  mainAxisAlignment: pw.MainAxisAlignment.center,
+                  children: [
+                    // Senkrecht, von unten nach oben lesbar (90° gegen den Uhrzeigersinn).
+                    pw.Transform.rotateBox(
+                      angle: math.pi / 2,
+                      child: pw.Text(
+                        kwLabel,
+                        maxLines: 1,
+                        style: pw.TextStyle(
+                          fontSize: px(8),
+                          fontWeight: pw.FontWeight.bold,
+                          color: _ink700,
+                          letterSpacing: px(8) * 0.06,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
         ),
       ],
     );
