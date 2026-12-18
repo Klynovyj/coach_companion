@@ -224,12 +224,92 @@ class PrepPlanPdf {
 
   // ---------------------------------------------------------------- Tabelle
   static const _colW = <int, pw.TableColumnWidth>{
-    0: pw.FixedColumnWidth(72), // Datum 6rem
-    1: pw.FixedColumnWidth(84), // Treffpunkt 7rem
+    0: pw.FixedColumnWidth(72), // Datum
+    1: pw.FixedColumnWidth(84), // Treffpunkt
     2: pw.FlexColumnWidth(),
-    3: pw.FixedColumnWidth(84), // H / A 7rem
-    4: pw.FixedColumnWidth(72), // Beginn 6rem
+    3: pw.FixedColumnWidth(100), // H / A (breit genug für AUSWÄRTS)
+    4: pw.FixedColumnWidth(72), // Beginn
+    5: pw.FixedColumnWidth(_kwW), // KW (rechts)
   };
+  static const _kwW = 50.0;
+  static const _weekAlt = PdfColor.fromInt(0xFFF0FDF4);
+
+  /// ISO-Kalenderwoche als Schlüssel (Jahr * 100 + KW) – null ohne Datum.
+  static int? _weekKey(DateTime? d) {
+    if (d == null) return null;
+    final day = DateTime.utc(d.year, d.month, d.day);
+    final thursday = day.add(Duration(days: 4 - day.weekday));
+    final jan1 = DateTime.utc(thursday.year, 1, 1);
+    final week = thursday.difference(jan1).inDays ~/ 7 + 1;
+    return thursday.year * 100 + week;
+  }
+
+  /// Gruppiert aufeinanderfolgende Termine derselben Kalenderwoche.
+  static List<List<PrepPlanEntry>> _groupByWeek(List<PrepPlanEntry> entries) {
+    final groups = <List<PrepPlanEntry>>[];
+    int? lastKey;
+    for (final e in entries) {
+      final key = _weekKey(e.day);
+      if (groups.isEmpty || key != lastKey || key == null) {
+        groups.add(<PrepPlanEntry>[]);
+      }
+      groups.last.add(e);
+      lastKey = key;
+    }
+    return groups;
+  }
+
+  /// Inhalt der KW-Zelle: Nummer und Datumsspanne Mo–So der Woche.
+  static pw.Widget _kwContent(List<PrepPlanEntry> group) {
+    final d = group.first.day;
+    final String number;
+    final String range;
+    if (d == null) {
+      number = '-';
+      range = '';
+    } else {
+      final mon = DateTime.utc(
+        d.year,
+        d.month,
+        d.day,
+      ).subtract(Duration(days: d.weekday - 1));
+      final sun = mon.add(const Duration(days: 6));
+      number = '${_weekKey(d)! % 100}';
+      range = mon.month == sun.month
+          ? '${mon.day}.–${sun.day}.${sun.month}.'
+          : '${mon.day}.${mon.month}.–${sun.day}.${sun.month}.';
+    }
+    return pw.Column(
+      mainAxisAlignment: pw.MainAxisAlignment.center,
+      children: [
+        pw.Text(
+          'KW',
+          style: pw.TextStyle(
+            fontSize: px(8),
+            fontWeight: pw.FontWeight.bold,
+            color: _gray600,
+            letterSpacing: px(8) * 0.1,
+          ),
+        ),
+        pw.Text(
+          number,
+          style: pw.TextStyle(
+            fontSize: px(20),
+            fontWeight: pw.FontWeight.bold,
+            color: _pitch800,
+          ),
+        ),
+        if (range.isNotEmpty) ...[
+          pw.SizedBox(height: 2),
+          pw.Text(
+            range,
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(fontSize: px(8), color: _gray600),
+          ),
+        ],
+      ],
+    );
+  }
 
   static pw.Widget _table(List<PrepPlanEntry> entries) {
     final headStyle = pw.TextStyle(
@@ -252,7 +332,6 @@ class PrepPlanPdf {
 
     final rows = <pw.TableRow>[
       pw.TableRow(
-        repeat: true,
         decoration: const pw.BoxDecoration(color: _green),
         children: [
           th('DATUM', first: true),
@@ -260,16 +339,37 @@ class PrepPlanPdf {
           th('ANLASS / DETAILS'),
           th('H / A'),
           th('BEGINN'),
+          th('KW'),
         ],
       ),
     ];
-    for (var i = 0; i < entries.length; i++) {
-      rows.add(_row(entries[i], last: i == entries.length - 1));
+    // Jede Kalenderwoche bildet einen Block: die KW-Zelle steht in der Mitte
+    // des Blocks, die Zellen darüber/darunter sind gleich getönt und ohne
+    // Trennlinie – so wirkt die Woche wie eine zusammenhängende Gruppe.
+    final groups = _groupByWeek(entries);
+    for (var g = 0; g < groups.length; g++) {
+      final group = groups[g];
+      final mid = (group.length - 1) ~/ 2;
+      for (var i = 0; i < group.length; i++) {
+        rows.add(
+          _row(
+            group[i],
+            strong: i == group.length - 1,
+            kwAlt: g.isOdd,
+            kwChild: i == mid ? _kwContent(group) : null,
+          ),
+        );
+      }
     }
     return pw.Table(columnWidths: _colW, children: rows);
   }
 
-  static pw.TableRow _row(PrepPlanEntry e, {required bool last}) {
+  static pw.TableRow _row(
+    PrepPlanEntry e, {
+    required bool strong,
+    required bool kwAlt,
+    pw.Widget? kwChild,
+  }) {
     // Kein Farbfeld mehr: Zeilen weiß, der Akzentbalken links zeigt den Typ.
     const tint = PdfColors.white;
     final accent = e.venue == PrepVenue.home
@@ -283,9 +383,10 @@ class PrepPlanPdf {
     final italic = tentative ? pw.FontStyle.italic : pw.FontStyle.normal;
     PdfColor c(PdfColor normal) => tentative ? _gray : normal;
 
+    // Dicke Linie am Ende jeder Kalenderwoche.
     final bottom = pw.BorderSide(
-      color: last ? _green : _line,
-      width: last ? 1.125 : 0.75,
+      color: strong ? _green : _line,
+      width: strong ? 1.125 : 0.75,
     );
     const lineSide = pw.BorderSide(color: _line, width: 0.75);
     pw.Widget cell(
@@ -484,6 +585,7 @@ class PrepPlanPdf {
     );
 
     // 4) Heim / Auswärts
+    // Spalte 100pt breit: „AUSWÄRTS“ bricht so nicht mehr um.
     final venueCell = (e.isSpiel && e.venue != null)
         ? pw.Text(_safe(e.venue!.label.toUpperCase()), style: anlassStyle)
         : pw.SizedBox();
@@ -502,7 +604,21 @@ class PrepPlanPdf {
         cell(meetCell),
         cell(anlassCell),
         cell(venueCell),
-        cell(startCell, lastCol: true),
+        cell(startCell),
+        // KW-Zelle: Hintergrund je Woche, Unterkante nur am Wochenende.
+        pw.Container(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+          decoration: pw.BoxDecoration(
+            color: kwAlt ? _weekAlt : PdfColors.white,
+            border: pw.Border(
+              left: lineSide,
+              bottom: strong
+                  ? const pw.BorderSide(color: _green, width: 1.125)
+                  : pw.BorderSide.none,
+            ),
+          ),
+          child: kwChild ?? pw.SizedBox(),
+        ),
       ],
     );
   }
