@@ -55,6 +55,38 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     return [c, 0, 0, 0, t, 0, c, 0, 0, t, 0, 0, c, 0, t, 0, 0, 0, 1, 0];
   }
 
+  /// Foto im Ausschnitt verkleinern: rundherum ein transparenter Rand, damit
+  /// das Bild kleiner erscheint (der Zuschneider zoomt nicht unter die
+  /// Bildgröße). Höchstens [_maxShrinkSteps]-mal.
+  static const _maxShrinkSteps = 3;
+  int _shrinkSteps = 0;
+
+  void _shrink() {
+    if (_busy || _shrinkSteps >= _maxShrinkSteps) return;
+    try {
+      final decoded = img.decodeImage(_bytes);
+      if (decoded == null) return;
+      final w = decoded.width, h = decoded.height;
+      final cw = (w * 1.25).round(), ch = (h * 1.25).round();
+      final canvas = img.Image(width: cw, height: ch, numChannels: 4);
+      img.fill(canvas, color: img.ColorRgba8(0, 0, 0, 0));
+      img.compositeImage(
+        canvas,
+        decoded,
+        dstX: (cw - w) ~/ 2,
+        dstY: (ch - h) ~/ 2,
+      );
+      setState(() {
+        _bytes = Uint8List.fromList(img.encodePng(canvas));
+        _shrinkSteps++;
+        _rotation++; // neuer Crop-Key → Zuschneider baut sich neu auf
+        _ready = false; // wieder warten, bis bereit
+      });
+    } catch (_) {
+      // Verkleinern fehlgeschlagen – Bild bleibt wie es war.
+    }
+  }
+
   Future<void> _rotate() async {
     setState(() => _busy = true);
     try {
@@ -172,6 +204,13 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       appBar: AppBar(
         title: const Text('Foto bearbeiten'),
         actions: [
+          IconButton(
+            tooltip: 'Kleiner (mit Rand)',
+            icon: const Icon(Icons.photo_size_select_small),
+            onPressed: (_busy || !_ready || _shrinkSteps >= _maxShrinkSteps)
+                ? null
+                : _shrink,
+          ),
           IconButton(
             tooltip: 'Drehen',
             icon: const Icon(Icons.rotate_right),
