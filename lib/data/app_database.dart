@@ -22,7 +22,7 @@ class AppDatabase {
   Database? _db;
 
   static const _dbName = 'coach_companion.db';
-  static const _dbVersion = 73;
+  static const _dbVersion = 74;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -587,6 +587,10 @@ class AppDatabase {
     if (oldV < 73) {
       await db.execute('ALTER TABLE players ADD COLUMN start_role TEXT');
     }
+    // v73 -> v74: Kapitän je Aufstellung (Spieler-ID, null = keiner gewählt).
+    if (oldV < 74) {
+      await db.execute('ALTER TABLE lineups ADD COLUMN captain_player_id TEXT');
+    }
     // v7 -> v8: Spieler-Notizen, Mannschafts-Termine + Teilnahme.
     if (oldV < 8) {
       await db.execute(_playerNotesTableSql);
@@ -1117,6 +1121,7 @@ class AppDatabase {
         creator_name TEXT,
         released INTEGER NOT NULL DEFAULT 0,
         suggestion_of TEXT,
+        captain_player_id TEXT,
         created_at TEXT NOT NULL,
         FOREIGN KEY (match_id) REFERENCES matches (id) ON DELETE CASCADE,
         FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE

@@ -1,3 +1,4 @@
+import 'package:coach_companion/models/enums.dart';
 import 'package:coach_companion/models/player.dart';
 import 'package:coach_companion/services/lineup_autofill.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,65 @@ void main() {
       final r = autofillLineup(nominated: const [], slotLabels: _slots);
       expect(r.slotOf, isEmpty);
       expect(r.bench, isEmpty);
+    });
+  });
+
+  group('resolveLineupCaptain', () {
+    Player kap(String id, {bool captain = false}) => Player(
+      id: id,
+      teamId: 't1',
+      firstName: id,
+      lastName: 'Test',
+      captainRole: captain ? CaptainRole.captain : CaptainRole.none,
+      createdAt: DateTime(2026),
+    );
+
+    test('Team-Kapitän ist nominiert → wird vorbelegt', () {
+      final team = [kap('a'), kap('k', captain: true)];
+      expect(
+        resolveLineupCaptain(
+          stored: null,
+          teamPlayers: team,
+          candidates: team,
+        ),
+        'k',
+      );
+    });
+
+    test('Team-Kapitän nicht nominiert → keiner vorbelegt', () {
+      final team = [kap('a'), kap('k', captain: true)];
+      expect(
+        resolveLineupCaptain(
+          stored: null,
+          teamPlayers: team,
+          candidates: [team[0]],
+        ),
+        isNull,
+      );
+    });
+
+    test('Gespeicherter Kapitän gewinnt vor dem Team-Kapitän', () {
+      final team = [kap('a'), kap('k', captain: true)];
+      expect(
+        resolveLineupCaptain(
+          stored: 'a',
+          teamPlayers: team,
+          candidates: team,
+        ),
+        'a',
+      );
+    });
+
+    test('Gespeicherter, nicht mehr nominierter Kapitän fällt zurück', () {
+      final team = [kap('a'), kap('k', captain: true)];
+      expect(
+        resolveLineupCaptain(
+          stored: 'a',
+          teamPlayers: team,
+          candidates: [team[1]],
+        ),
+        'k',
+      );
     });
   });
 }

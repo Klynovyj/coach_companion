@@ -35,6 +35,10 @@ class Lineup {
   /// (Phase 2). null = eigenständige Aufstellung.
   final String? suggestionOf;
 
+  /// Kapitän für dieses Spiel (Spieler-ID). Kann vom Team-Kapitän abweichen
+  /// oder leer sein, wenn der Kapitän nicht nominiert ist. null = keiner gewählt.
+  final String? captainPlayerId;
+
   final DateTime createdAt;
 
   const Lineup({
@@ -48,6 +52,7 @@ class Lineup {
     this.creatorName,
     this.released = false,
     this.suggestionOf,
+    this.captainPlayerId,
     required this.createdAt,
   });
 
@@ -60,6 +65,8 @@ class Lineup {
     String? creatorName,
     bool? released,
     String? suggestionOf,
+    String? captainPlayerId,
+    bool clearCaptain = false,
   }) => Lineup(
     id: id,
     matchId: matchId,
@@ -71,6 +78,9 @@ class Lineup {
     creatorName: creatorName ?? this.creatorName,
     released: released ?? this.released,
     suggestionOf: suggestionOf ?? this.suggestionOf,
+    captainPlayerId: clearCaptain
+        ? null
+        : (captainPlayerId ?? this.captainPlayerId),
     createdAt: createdAt,
   );
 
@@ -85,6 +95,7 @@ class Lineup {
     'creator_name': creatorName,
     'released': released ? 1 : 0,
     'suggestion_of': suggestionOf,
+    'captain_player_id': captainPlayerId,
     'created_at': createdAt.toIso8601String(),
   };
 
@@ -101,6 +112,7 @@ class Lineup {
     creatorName: m['creator_name'] as String?,
     released: (m['released'] as num?)?.toInt() == 1,
     suggestionOf: m['suggestion_of'] as String?,
+    captainPlayerId: m['captain_player_id'] as String?,
     createdAt:
         DateTime.tryParse(m['created_at'] as String? ?? '') ?? DateTime.now(),
   );

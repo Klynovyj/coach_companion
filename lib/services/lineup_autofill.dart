@@ -1,5 +1,24 @@
+import '../models/enums.dart';
 import '../models/player.dart';
 import 'stats_engine.dart' show positionGroupOf;
+
+/// Kapitän einer Aufstellung. Der gespeicherte Wert gilt, solange der Spieler
+/// zu [candidates] gehört (nominiert bzw. wählbar). Sonst fällt er auf den
+/// Team-Kapitän zurück, falls der nominiert ist. Sonst null.
+String? resolveLineupCaptain({
+  required String? stored,
+  required List<Player> teamPlayers,
+  required List<Player> candidates,
+}) {
+  final ids = {for (final p in candidates) p.id};
+  if (stored != null && ids.contains(stored)) return stored;
+  for (final p in teamPlayers) {
+    if (p.captainRole == CaptainRole.captain && ids.contains(p.id)) {
+      return p.id;
+    }
+  }
+  return null;
+}
 
 /// Höchstens so viele Spieler pro Team dürfen als Stammelf markiert sein.
 const int kMaxStarterFlags = 11;

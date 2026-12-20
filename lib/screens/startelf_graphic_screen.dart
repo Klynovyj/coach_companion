@@ -432,7 +432,15 @@ class StartelfPlayer {
   final int? number;
   final String name;
   final String? position;
-  const StartelfPlayer(this.number, this.name, {this.position});
+
+  /// Kapitän dieses Spiels (wird mit Ⓒ markiert).
+  final bool captain;
+  const StartelfPlayer(
+    this.number,
+    this.name, {
+    this.position,
+    this.captain = false,
+  });
 }
 
 /// Daten für die Ergebnis-Grafik (Spielstand + Torschützen + Karten je Seite).
@@ -11813,10 +11821,15 @@ class _StartelfGraphic extends StatelessWidget {
       for (final p in starters)
         if (isKeeper(p)) p,
     ];
+    // Feld: Kapitän direkt nach dem Torwart (also als Erster des Feldes), dann
+    // nach Rückennummer.
     final field = [
       for (final p in starters)
         if (!isKeeper(p)) p,
-    ]..sort((a, b) => (a.number ?? 999).compareTo(b.number ?? 999));
+    ]..sort((a, b) {
+      if (a.captain != b.captain) return a.captain ? -1 : 1;
+      return (a.number ?? 999).compareTo(b.number ?? 999);
+    });
     final ordered = [...keepers, ...field];
     const numStyle = TextStyle(
       color: Colors.white,
@@ -11862,7 +11875,12 @@ class _StartelfGraphic extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(p.name.toUpperCase(), style: nameStyle),
+                Text(
+                  p.captain
+                      ? '${p.name.toUpperCase()}  Ⓒ'
+                      : p.name.toUpperCase(),
+                  style: nameStyle,
+                ),
                 if (isKeeper(p)) Text('TORWART', style: subStyle),
               ],
             ),
@@ -12332,7 +12350,12 @@ class _StartelfGraphic extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(p.name.toUpperCase(), style: nameStyle),
+                    Text(
+                      p.captain
+                          ? '${p.name.toUpperCase()}  Ⓒ'
+                          : p.name.toUpperCase(),
+                      style: nameStyle,
+                    ),
                     if (p.position != null && p.position!.isNotEmpty)
                       Text(p.position!.toUpperCase(), style: posStyle),
                   ],

@@ -64,6 +64,9 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
   List<Player> _nominated = [];
   final Map<String, Offset> _starters = {}; // playerId -> relative Position
   final Set<String> _bench = {};
+  /// Kapitän dieses Spiels (Spieler-ID). Vorbelegt mit dem Team-Kapitän, wenn
+  /// er nominiert ist; sonst frei wählbar aus den Nominierten.
+  String? _captainId;
   bool _loading = true;
   bool _restricted = false;
   // Start immer in der Listen-Ansicht (wie SpielerPlus): erst Start/Bank
@@ -124,6 +127,11 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
         ..clear()
         ..addEntries(players.map((p) => MapEntry(p.id, p)));
       _nominated = pool;
+      _captainId = resolveLineupCaptain(
+        stored: lineup.captainPlayerId,
+        teamPlayers: players,
+        candidates: pool,
+      );
       _matchNumbers = matchNumbers;
       _match = match;
       _statByKey = statByKey;
@@ -284,7 +292,11 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
       );
     }
     await context.read<AppState>().saveLineup(
-      lineup.copyWith(formation: _formation),
+      lineup.copyWith(
+        formation: _formation,
+        captainPlayerId: _captainId,
+        clearCaptain: _captainId == null,
+      ),
       entries,
     );
     if (!mounted) return;
@@ -321,7 +333,14 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
       _bench.clear();
     });
     // Leere Aufstellung speichern, damit der Reset auch persistent ist.
-    await state.saveLineup(_lineup!.copyWith(formation: _formation), const []);
+    await state.saveLineup(
+      _lineup!.copyWith(
+        formation: _formation,
+        captainPlayerId: _captainId,
+        clearCaptain: _captainId == null,
+      ),
+      const [],
+    );
   }
 
   /// Teilt – in der Feld-Ansicht die Aufstellungs-Grafik, in der Liste den
@@ -430,11 +449,13 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
       return na.compareTo(nb);
     }
 
-    // Startelf: Torwart zuerst, danach nach Rückennummer.
+    // Startelf: Torwart zuerst, direkt danach der Kapitän, dann nach Rückennummer.
     final starterIds = _starters.keys.where(_byId.containsKey).toList()
       ..sort((a, b) {
         final ga = isGk(_byId[a]!), gb = isGk(_byId[b]!);
         if (ga != gb) return ga ? -1 : 1;
+        final ca = a == _captainId, cb = b == _captainId;
+        if (ca != cb) return ca ? -1 : 1;
         return byNumber(a, b);
       });
     final benchIds = _bench.where(_byId.containsKey).toList()..sort(byNumber);
@@ -444,6 +465,7 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
           numOf(id),
           _byId[id]!.fullName,
           position: isGk(_byId[id]!) ? 'Torwart' : null,
+          captain: id == _captainId,
         ),
     ];
     final bench = [for (final id in benchIds) _byId[id]!.fullName];
@@ -1160,6 +1182,7 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
     final available = _pool;
     return Column(
       children: [
+        _captainRow(),
         _listGroup('Startelf', starters, countLabel: '${starters.length}/11'),
         _listGroup('Ersatzbank', bench),
         _listGroup(
@@ -1168,6 +1191,60 @@ class _LineupEditorScreenState extends State<LineupEditorScreen> {
           emptyHint: 'Alle Spieler sind eingeteilt.',
         ),
       ],
+    );
+  }
+
+  /// Kapitän dieses Spiels: zeigt den vorbelegten Kapitän, antippen = wechseln.
+  /// Wählbar sind nur nominierte Spieler (bzw. der ganze Kader ohne Zusagen).
+  Widget _captainRow() {
+    final cap = _captainId == null ? null : _byId[_captainId];
+    final options = [..._nominated]..sort((a, b) {
+      final na = a.number ?? 999, nb = b.number ?? 999;
+      return na != nb ? na.compareTo(nb) : a.fullName.compareTo(b.fullName);
+    });
+    return ListTile(
+      dense: true,
+      leading: Text(
+        CaptainRole.captain.badge,
+        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+      ),
+      title: Text(cap?.fullName ?? 'Kapitän wählen'),
+      subtitle: Text(
+        cap == null
+            ? 'Kein nominierter Kapitän – bitte wählen'
+            : 'Kapitän dieses Spiels',
+      ),
+      trailing: const Icon(Icons.arrow_drop_down),
+      onTap: options.isEmpty
+          ? null
+          : () async {
+              final picked = await showModalBottomSheet<String>(
+                context: context,
+                showDragHandle: true,
+                builder: (ctx) => SafeArea(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final p in options)
+                        ListTile(
+                          leading: Text(
+                            p.number?.toString() ?? '',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          title: Text(p.fullName),
+                          trailing: p.id == _captainId
+                              ? const Icon(Icons.check)
+                              : null,
+                          onTap: () => Navigator.pop(ctx, p.id),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+              if (picked != null && mounted) {
+                setState(() => _captainId = picked);
+              }
+            },
     );
   }
 
