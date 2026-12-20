@@ -1058,6 +1058,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                           isOwn: true,
                           // Während einer HZ, oder im Nachtragen-Modus.
                           enabled: _actionsEnabled || _nachtragen,
+                          subEnabled: _subEnabledInBreak,
                           onGoal: () => _act(() => _addGoal(ownSide: true)),
                           onCard: () => _act(() => _addCard(ownSide: true)),
                           onSub: () => _act(() => _addSub(ownSide: true)),
@@ -1072,6 +1073,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                           color: const Color(0xFFB26A00),
                           isOwn: false,
                           enabled: _actionsEnabled || _nachtragen,
+                          subEnabled: _subEnabledInBreak,
                           onGoal: () => _act(() => _addGoal(ownSide: false)),
                           // Gegner-Karten erfassen (Spieler optional „Unbekannt").
                           onCard: () => _act(() => _addCard(ownSide: false)),
@@ -1144,6 +1146,12 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       _phase == _Phase.secondHalf ||
       _phase == _Phase.extraFirstHalf ||
       _phase == _Phase.extraSecondHalf;
+
+  /// Wechsel auch in der Pause (Halbzeit / Halbzeit der Verlängerung), damit
+  /// man in der Pause umstellen kann, ohne das Spiel wieder anzupfeifen.
+  /// Tor/Karte/TW bleiben in der Pause gesperrt.
+  bool get _subEnabledInBreak =>
+      _phase == _Phase.halftime || _phase == _Phase.extraHalftime;
 
   /// Führt eine Erfassungs-Aktion aus. Im Nachtragen-Modus wird zuerst die
   /// Minute abgefragt und für die Dauer der Aktion als Spielminute überlagert.
@@ -3058,6 +3066,7 @@ class _TeamActionBar extends StatelessWidget {
     this.onSave,
     this.onEvent,
     this.enabled = true,
+    this.subEnabled = false,
     this.isOwn = true,
   });
 
@@ -3075,6 +3084,9 @@ class _TeamActionBar extends StatelessWidget {
 
   /// Nur nach Anpfiff aktiv.
   final bool enabled;
+
+  /// Wechsel auch in der Pause (Halbzeit), ohne dass das Spiel läuft.
+  final bool subEnabled;
 
   /// Eigenes Team (true) vs. Gegner (false) – für die Unterscheidung.
   final bool isOwn;
@@ -3192,7 +3204,7 @@ class _TeamActionBar extends StatelessWidget {
                   child: onSub == null
                       ? const SizedBox.shrink()
                       : OutlinedButton(
-                          onPressed: enabled ? onSub : null,
+                          onPressed: (enabled || subEnabled) ? onSub : null,
                           style: outStyle,
                           child: _actionChild(
                             const Icon(Icons.swap_horiz, size: 20),
