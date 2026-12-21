@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/activity.dart';
 import '../models/enums.dart';
 import '../models/match.dart';
+import '../models/player.dart';
 import '../state/app_state.dart';
 import '../widgets/team_logo.dart';
 import 'training/training_home_screen.dart';
@@ -349,6 +350,32 @@ class StartScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
+        _AgeLoader(
+          builder: (context, s) => Row(
+            children: [
+              Expanded(
+                child: _statTile(
+                  context,
+                  Icons.favorite_border,
+                  'Ø Alter · fit',
+                  _AgeStats.fmt(s.fitAvg),
+                  sub: '${s.fitN} Spieler, aktiv & unverletzt',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _statTile(
+                  context,
+                  Icons.groups_outlined,
+                  'Ø Alter · alle',
+                  _AgeStats.fmt(s.allAvg),
+                  sub: '${s.allN} Spieler, aktiver Kader',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
       ],
     );
   }
@@ -635,6 +662,84 @@ class StartScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Altersdurchschnitt des Kaders: „fit" = aktiv und nicht verletzt, „alle" =
+/// aktiver Kader (ohne Betreuer, ohne Inaktive). Spieler ohne Geburtsdatum
+/// zählen nicht mit.
+class _AgeStats {
+  const _AgeStats({this.fitAvg, this.fitN = 0, this.allAvg, this.allN = 0});
+
+  final double? fitAvg;
+  final int fitN;
+  final double? allAvg;
+  final int allN;
+
+  factory _AgeStats.of(List<Player> players, DateTime now) {
+    final kader = [
+      for (final p in players)
+        if (p.active && !p.isStaff && p.status != PlayerStatus.inaktiv) p,
+    ];
+    final fit = [
+      for (final p in kader)
+        if (p.status != PlayerStatus.verletzt) p,
+    ];
+    (double?, int) avg(List<Player> ps) {
+      final ages = [
+        for (final p in ps)
+          if (p.birthdate != null) now.difference(p.birthdate!).inDays / 365.25,
+      ];
+      if (ages.isEmpty) return (null, 0);
+      return (ages.reduce((a, b) => a + b) / ages.length, ages.length);
+    }
+
+    final f = avg(fit);
+    final a = avg(kader);
+    return _AgeStats(fitAvg: f.$1, fitN: f.$2, allAvg: a.$1, allN: a.$2);
+  }
+
+  static String fmt(double? v) =>
+      v == null ? '–' : '${v.toStringAsFixed(1).replaceAll('.', ',')} J.';
+}
+
+/// Lädt den Kader des eigenen Teams für die Alterskacheln und baut sie neu,
+/// sobald sich am App-Zustand etwas ändert.
+class _AgeLoader extends StatefulWidget {
+  const _AgeLoader({required this.builder});
+
+  final Widget Function(BuildContext context, _AgeStats stats) builder;
+
+  @override
+  State<_AgeLoader> createState() => _AgeLoaderState();
+}
+
+class _AgeLoaderState extends State<_AgeLoader> {
+  late final AppState _app = context.read<AppState>();
+  _AgeStats _stats = const _AgeStats();
+
+  @override
+  void initState() {
+    super.initState();
+    _app.addListener(_load);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _app.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final teamId = _app.ownTeam?.id;
+    if (teamId == null) return;
+    final players = await _app.playersOf(teamId);
+    if (!mounted) return;
+    setState(() => _stats = _AgeStats.of(players, DateTime.now()));
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _stats);
 }
 
 /// Aktivitäten-Feed: die letzten Team-Aktionen (cloud-synchron). Zeigt 3
