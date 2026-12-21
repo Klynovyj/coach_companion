@@ -144,6 +144,10 @@ class _SurveyDetailScreenState extends State<SurveyDetailScreen> {
             ),
           ],
           bottom: const TabBar(
+            // Auf dem grünen AppBar-Balken: weiße Beschriftung (wie im Statistik-Hub).
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            indicatorColor: Colors.white,
             tabs: [
               Tab(text: 'Status'),
               Tab(text: 'Ergebnisse'),
