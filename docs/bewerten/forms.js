@@ -4,18 +4,35 @@
 const FORMS = (() => {
   let host = null;
   let portal = null;
+  let photos = {}; // Spielerfotos (rating_media), für die Spieler-Auswahl
+  let keep = {};   // Optionen für „Zurück“ (eigene Seite oder eingebettet)
 
-  /** Bereich laden; ohne Formulare bleibt er ausgeblendet. */
-  async function mount(el) {
+  /** Bereich laden. Standard (eingebettet): ohne Formulare bleibt er ausgeblendet.
+   *  opts.standalone = eigene Umfrage-Seite: zeigt Hinweise statt auszublenden. */
+  async function mount(el, opts = {}) {
     host = el;
-    if (!CC.token) return;
+    keep = opts;
+    if (!CC.token) {
+      if (opts.standalone) CC.message(host, '🔗', 'Link unvollständig', 'Bitte öffne deinen persönlichen Link aus der Nachricht deines Trainers.');
+      return;
+    }
     try {
       portal = await CC.rpc('form_portal', { p_token: CC.token });
     } catch (e) {
-      return; // Cloud-Stufe fehlt oder offline: Bereich bleibt aus.
+      if (opts.standalone) {
+        const ungueltig = /Link ungültig/.test(e.message || '');
+        CC.message(host, ungueltig ? '🚫' : '📶', ungueltig ? 'Link ungültig' : 'Keine Verbindung',
+          ungueltig ? 'Dieser Link gilt nicht mehr. Lass dir in der App einen neuen erzeugen.' : 'Bitte prüfe dein Internet und lade die Seite neu.');
+      }
+      return; // Cloud-Stufe fehlt oder offline: eingebettet bleibt der Bereich aus.
     }
-    if (!portal || !portal.forms || !portal.forms.length) { host.hidden = true; return; }
+    if (!portal || !portal.forms || !portal.forms.length) {
+      if (opts.standalone) { CC.message(host, '📋', 'Gerade keine Formulare', 'Im Moment gibt es keine offenen Umfragen oder Wahlen.'); return; }
+      host.hidden = true;
+      return;
+    }
     host.hidden = false;
+    photos = (await CC.media('')).photos || {};
     showList();
   }
 
@@ -45,7 +62,7 @@ const FORMS = (() => {
     } catch (e) {
       host.innerHTML = `<div class="card msg"><p>${CC.esc(e.message || 'Formular konnte nicht geladen werden.')}</p>
         <button class="btn" id="fback">Zurück</button></div>`;
-      document.getElementById('fback').addEventListener('click', () => mount(host));
+      document.getElementById('fback').addEventListener('click', () => mount(host, keep));
       return;
     }
     renderForm(d);
@@ -66,7 +83,7 @@ const FORMS = (() => {
       const kind = q.type === 'choice' ? 'radio' : 'checkbox';
       body = opts.map((o) => `<label class="fopt"><input type="${kind}" name="${CC.esc(q.id)}" value="${CC.esc(o)}" ${isChecked(o) ? 'checked' : ''}> ${CC.esc(o)}</label>`).join('');
     } else if (q.type === 'players') {
-      body = cands.map((p) => `<label class="fopt"><input type="checkbox" name="${CC.esc(q.id)}" value="${CC.esc(p.id)}" ${isChecked(p.id) ? 'checked' : ''}> ${p.number != null ? `<b>${p.number}</b> ` : ''}${CC.esc(p.name)}</label>`).join('') ||
+      body = cands.map((p) => `<label class="fopt fpl"><input type="checkbox" name="${CC.esc(q.id)}" value="${CC.esc(p.id)}" ${isChecked(p.id) ? 'checked' : ''}> ${CC.avatar(p, photos)}<span class="fnm">${CC.esc(p.name)}</span></label>`).join('') ||
         '<p class="fmeta">Keine Spieler im Kader.</p>';
     } else if (q.type === 'scale') {
       body = `<div class="fscale">${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="${CC.esc(q.id)}" value="${n}" ${isChecked(String(n)) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>`;
@@ -102,7 +119,7 @@ const FORMS = (() => {
         <button class="btn" id="fsend" ${f.closed ? 'disabled' : ''}>Absenden</button>
         <div class="err" id="ferr"></div>
       </div>`;
-    document.getElementById('fback').addEventListener('click', () => mount(host));
+    document.getElementById('fback').addEventListener('click', () => mount(host, keep));
 
     // Wahl: nicht mehr Stimmen als erlaubt anklicken.
     host.querySelectorAll('.fq[data-type="players"]').forEach((box) => {
@@ -158,7 +175,7 @@ const FORMS = (() => {
       host.innerHTML = `<div class="card msg"><p>✓ Danke, deine Antworten sind gespeichert.</p>
         <p class="fmeta">Du kannst das Formular bis zur Frist noch ändern.</p>
         <button class="btn" id="fback">Zurück zur Übersicht</button></div>`;
-      document.getElementById('fback').addEventListener('click', () => mount(host));
+      document.getElementById('fback').addEventListener('click', () => mount(host, keep));
     } catch (e) {
       err.textContent = e.message || 'Senden fehlgeschlagen – bitte nochmal versuchen.';
       btn.disabled = false;

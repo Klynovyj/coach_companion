@@ -13,6 +13,10 @@
 #forms .freq { color: #e05d5d; }
 #forms .fopt { display: block; padding: 6px 2px; cursor: pointer; }
 #forms .fopt input, #forms .fscale input { margin-right: 6px; }
+#forms .fpl { display: flex; align-items: center; gap: 8px; }
+#forms .fpl input { flex: 0 0 auto; }
+#forms .fpl .ava { flex: 0 0 auto; }
+#forms .fnm { min-width: 0; }
 #forms .fscale { display: flex; gap: 8px; flex-wrap: wrap; }
 #forms .fscale label { cursor: pointer; }
 #forms .fscale span { display: inline-block; min-width: 40px; padding: 8px 10px; text-align: center; border: 1px solid rgba(255,255,255,.2); border-radius: 8px; }

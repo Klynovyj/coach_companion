@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a110e">
+<title>Umfragen &amp; Wahlen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="forms.css?v=1">
+</head>
+<body>
+<div class="wrap">
+  <div class="brand" id="brand">Umfragen &amp; Wahlen</div>
+  <div id="forms"><div class="card msg"><p>Wird geladen …</p></div></div>
+</div>
+
+<script src="common.js?v=16"></script>
+<script src="forms.js?v=1"></script>
+<script>
+window.addEventListener('hashchange', () => location.reload());
+FORMS.mount(document.getElementById('forms'), { standalone: true });
+</script>
+</body>
+</html>

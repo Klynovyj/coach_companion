@@ -99,8 +99,8 @@ class _SurveyDetailScreenState extends State<SurveyDetailScreen> {
       create: () => isPlayer
           ? PeerRatingService.createLink(s.id, teamId)
           : PeerRatingService.createCoachLink(s.id, teamId, s.name),
-      url: isPlayer ? peerRatingLink : coachRatingLink,
-      message: (t) => formLinkMessage(s.name, t, isPlayer: isPlayer),
+      url: formsLink,
+      message: (t) => formLinkMessage(s.name, t),
     );
     await _load();
   }
@@ -321,13 +321,12 @@ class _SurveyDetailScreenState extends State<SurveyDetailScreen> {
   }
 }
 
-/// Nachricht mit dem Link: derselbe persönliche Link wie für die Bewertungen –
-/// dort stehen die Formulare.
-String formLinkMessage(String name, String token, {required bool isPlayer}) {
+/// Nachricht mit dem Link zur Umfrage-Seite (eigener Link, getrennt von der
+/// Spielbewertung).
+String formLinkMessage(String name, String token) {
   final first = name.trim().split(' ').first;
   final hi = first.isNotEmpty ? 'Hallo $first!' : 'Hallo!';
-  final url = isPlayer ? peerRatingLink(token) : coachRatingLink(token);
-  return '$hi Bitte fülle das Formular aus. Über deinen persönlichen Link '
-      'findest du es unter „Formulare“. Bitte als Lesezeichen speichern und '
-      'nicht weitergeben:\n$url';
+  return '$hi Bitte beantworte die offenen Umfragen und Wahlen. Über deinen '
+      'persönlichen Link findest du alle davon. Bitte als Lesezeichen speichern '
+      'und nicht weitergeben:\n${formsLink(token)}';
 }

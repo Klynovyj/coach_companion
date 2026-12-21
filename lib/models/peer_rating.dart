@@ -10,6 +10,11 @@ const kPeerRatingBaseUrl =
 /// hinter `#`, damit er nicht in Server-Protokollen landet.
 String peerRatingLink(String token) => '$kPeerRatingBaseUrl#t=$token';
 
+/// Eigene Seite für Umfragen und Wahlen. Nutzt denselben persönlichen Token
+/// wie die Spielbewertung, aber eine andere Adresse – so bleiben beide getrennt.
+const kFormsPageUrl = '${kPeerRatingBaseUrl}umfragen.html';
+String formsLink(String token) => '$kFormsPageUrl#t=$token';
+
 const _tokenChars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 
 /// Neuer zufälliger Token (24 Zeichen, ~138 Bit).
