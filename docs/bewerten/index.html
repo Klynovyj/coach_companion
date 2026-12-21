@@ -11,12 +11,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="forms.css?v=1">
 </head>
 <body>
 <div class="wrap">
   <div class="brand" id="brand">Spielbewertung</div>
   <div id="head"></div>
   <div id="main"><div class="card msg"><p>Wird geladen …</p></div></div>
+  <div id="forms" hidden></div>
 </div>
 <div class="bar" id="bar" hidden>
   <div class="in">
@@ -27,6 +29,7 @@
 </div>
 
 <script src="common.js?v=16"></script>
+<script src="forms.js?v=1"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -202,6 +205,7 @@ setInterval(() => { if (state?.ok && !document.hidden) refreshBadges(); }, 30000
 document.addEventListener('visibilitychange', () => { if (!document.hidden && state?.ok) refreshBadges(); });
 window.addEventListener('hashchange', () => location.reload());
 load();
+FORMS.mount(document.getElementById('forms'));
 </script>
 </body>
 </html>

@@ -796,6 +796,10 @@ class CloudService {
     'exercises',
     'training_sessions',
     'session_items',
+    'forms',
+    'form_questions',
+    'form_responses',
+    'form_answers',
     'opponent_teams',
     'opponent_players',
   ];

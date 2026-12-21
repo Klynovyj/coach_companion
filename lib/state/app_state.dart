@@ -12,6 +12,7 @@ import '../models/activity.dart';
 import '../models/inbox_message.dart';
 import '../models/exercise.dart';
 import '../models/training_session.dart';
+import '../models/survey.dart';
 import '../models/card_entry.dart';
 import '../models/enums.dart';
 import '../models/lineup.dart';
@@ -144,6 +145,11 @@ class AppState extends ChangeNotifier {
     'exercises',
     'training_sessions',
     'session_items',
+    // Formular-Modul: Formulare, Fragen, Abgaben (Pull bringt die Antworten).
+    'forms',
+    'form_questions',
+    'form_responses',
+    'form_answers',
     // Statistik-Baukasten: eigene Gruppen + gespeicherte Vorlagen.
     'stat_groups',
     'stat_templates',
@@ -5407,6 +5413,56 @@ class AppState extends ChangeNotifier {
             a.status == PlayerStatus.verletzt)
           DutyAbsence(a.playerId, a.from, a.until),
     ];
+  }
+
+  // ------------------------------------------------------- Formulare
+  Future<List<SurveyForm>> surveys() => _repo.getSurveys();
+
+  Future<void> saveSurvey(SurveyForm f) async {
+    await _repo.upsertSurvey(f);
+    notifyListeners();
+  }
+
+  Future<void> deleteSurvey(String id) async {
+    await _repo.deleteSurvey(id);
+    notifyListeners();
+  }
+
+  Future<List<SurveyQuestion>> surveyQuestions(String formId) =>
+      _repo.getSurveyQuestions(formId);
+
+  Future<void> saveSurveyQuestions(
+    String formId,
+    List<SurveyQuestion> questions,
+  ) async {
+    await _repo.replaceSurveyQuestions(formId, questions);
+    notifyListeners();
+  }
+
+  Future<List<SurveyResponse>> surveyResponses(String formId) =>
+      _repo.getSurveyResponses(formId);
+
+  Future<List<SurveyAnswer>> surveyAnswers(String formId) =>
+      _repo.getSurveyAnswers(formId);
+
+  /// Zielgruppe eines Formulars: Spieler (aktiver Kader ohne Betreuer,
+  /// Inaktive raus) bzw. Trainer mit persönlichem Trainer-Link.
+  Future<List<({String id, String name})>> surveyPeople(
+    String teamId,
+    SurveyAudience audience,
+  ) async {
+    if (audience == SurveyAudience.players) {
+      final players = await playersOf(teamId);
+      return [
+        for (final p in players)
+          if (p.active &&
+              !p.isStaff &&
+              p.status != PlayerStatus.inaktiv)
+            (id: p.id, name: p.fullName),
+      ];
+    }
+    final coaches = await PeerRatingService.coachLinkList(teamId);
+    return [for (final c in coaches) (id: c.raterId, name: c.name)];
   }
 
   Future<void> toggleScoutMarker(

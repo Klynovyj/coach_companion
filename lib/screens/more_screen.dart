@@ -9,6 +9,7 @@ import 'material_duty_screen.dart';
 import 'nachholen_screen.dart';
 import 'player_of_month_screen.dart';
 import 'prep_plans_screen.dart';
+import 'surveys_screen.dart';
 import 'absence_overview_screen.dart';
 import 'inbox_screen.dart';
 import 'training/training_home_screen.dart';
@@ -62,6 +63,12 @@ class MoreScreen extends StatelessWidget {
             icon: Icons.calendar_month_outlined,
             label: 'Vorbereitungsplan',
             screen: const PrepPlansScreen(),
+          ),
+          _tile(
+            context,
+            icon: Icons.fact_check_outlined,
+            label: 'Formulare',
+            screen: const SurveysScreen(),
           ),
           _tile(
             context,

@@ -24,6 +24,7 @@ import '../models/activity.dart';
 import '../models/inbox_message.dart';
 import '../models/exercise.dart';
 import '../models/training_session.dart';
+import '../models/survey.dart';
 import '../models/player_talk.dart';
 import '../models/scouting.dart';
 import '../models/prep_plan.dart';
@@ -1149,6 +1150,80 @@ class CoachRepository {
       _upsertById('session_items', i.toMap());
 
   Future<void> deleteSessionItem(String id) => _deleteById('session_items', id);
+
+  // ---------------------------------------------------------- Formulare
+  Future<List<SurveyForm>> getSurveys() async {
+    final db = await _db;
+    final rows = await db.query('forms', orderBy: 'created_at DESC');
+    return rows.map(SurveyForm.fromMap).toList();
+  }
+
+  Future<void> upsertSurvey(SurveyForm f) =>
+      _upsertById('forms', f.toMap());
+
+  /// Löscht ein Formular samt Fragen, Abgaben und Antworten (lokal + Cloud).
+  Future<void> deleteSurvey(String id) async {
+    final db = await _db;
+    await db.delete('form_answers', where: 'form_id = ?', whereArgs: [id]);
+    await db.delete('form_responses', where: 'form_id = ?', whereArgs: [id]);
+    await db.delete('form_questions', where: 'form_id = ?', whereArgs: [id]);
+    await _deleteById('forms', id);
+  }
+
+  Future<List<SurveyQuestion>> getSurveyQuestions(String formId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'form_questions',
+      where: 'form_id = ?',
+      whereArgs: [formId],
+      orderBy: 'position ASC',
+    );
+    return rows.map(SurveyQuestion.fromMap).toList();
+  }
+
+  /// Ersetzt alle Fragen eines Formulars (Reihenfolge/Typ/Text geändert,
+  /// entfernte Fragen werden in der Cloud gelöscht).
+  Future<void> replaceSurveyQuestions(
+    String formId,
+    List<SurveyQuestion> questions,
+  ) async {
+    final db = await _db;
+    final keep = {for (final q in questions) q.id};
+    final old = await db.query(
+      'form_questions',
+      columns: ['id'],
+      where: 'form_id = ?',
+      whereArgs: [formId],
+    );
+    for (final r in old) {
+      final id = r['id'] as String;
+      if (!keep.contains(id)) await _deleteById('form_questions', id);
+    }
+    for (final q in questions) {
+      await _upsertById('form_questions', q.toMap());
+    }
+  }
+
+  Future<List<SurveyResponse>> getSurveyResponses(String formId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'form_responses',
+      where: 'form_id = ?',
+      whereArgs: [formId],
+      orderBy: 'submitted_at DESC',
+    );
+    return rows.map(SurveyResponse.fromMap).toList();
+  }
+
+  Future<List<SurveyAnswer>> getSurveyAnswers(String formId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'form_answers',
+      where: 'form_id = ?',
+      whereArgs: [formId],
+    );
+    return rows.map(SurveyAnswer.fromMap).toList();
+  }
 
   // ----------------------------------------------------------------- Inbox
   /// Meine Posteingang-Einträge (lokal nur die eigenen), neueste zuerst.

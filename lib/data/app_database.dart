@@ -22,7 +22,7 @@ class AppDatabase {
   Database? _db;
 
   static const _dbName = 'coach_companion.db';
-  static const _dbVersion = 74;
+  static const _dbVersion = 75;
 
   Future<Database> get database async {
     if (_db != null) return _db!;
@@ -591,6 +591,12 @@ class AppDatabase {
     if (oldV < 74) {
       await db.execute('ALTER TABLE lineups ADD COLUMN captain_player_id TEXT');
     }
+    // v74 -> v75: Formular-Modul (Umfragen für Spieler und Trainer).
+    if (oldV < 75) {
+      for (final sql in _surveyTableSqls) {
+        await db.execute(sql);
+      }
+    }
     // v7 -> v8: Spieler-Notizen, Mannschafts-Termine + Teilnahme.
     if (oldV < 8) {
       await db.execute(_playerNotesTableSql);
@@ -766,6 +772,59 @@ class AppDatabase {
         archived INTEGER NOT NULL DEFAULT 0
       )
     ''';
+
+  // Formular-Modul (lokal ohne team_id, wie die Trainings-Tabellen; Cloud
+  // bekommt beim Push team_id). Antworten kommen nur per Pull aus der Cloud.
+  static const _surveyTableSqls = <String>[
+    '''
+      CREATE TABLE forms (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT '',
+        intro TEXT NOT NULL DEFAULT '',
+        audience TEXT NOT NULL DEFAULT 'players',
+        deadline TEXT,
+        archived INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''',
+    '''
+      CREATE TABLE form_questions (
+        id TEXT PRIMARY KEY,
+        form_id TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        type TEXT NOT NULL,
+        prompt TEXT NOT NULL DEFAULT '',
+        options TEXT NOT NULL DEFAULT '[]',
+        required INTEGER NOT NULL DEFAULT 0,
+        max_picks INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''',
+    'CREATE INDEX idx_form_questions_form ON form_questions (form_id)',
+    '''
+      CREATE TABLE form_responses (
+        id TEXT PRIMARY KEY,
+        form_id TEXT NOT NULL,
+        respondent_id TEXT NOT NULL,
+        respondent_name TEXT NOT NULL DEFAULT '',
+        submitted_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''',
+    'CREATE INDEX idx_form_responses_form ON form_responses (form_id)',
+    '''
+      CREATE TABLE form_answers (
+        id TEXT PRIMARY KEY,
+        response_id TEXT NOT NULL,
+        form_id TEXT NOT NULL,
+        question_id TEXT NOT NULL,
+        value TEXT NOT NULL DEFAULT 'null',
+        updated_at TEXT NOT NULL
+      )
+    ''',
+    'CREATE INDEX idx_form_answers_response ON form_answers (response_id)',
+  ];
 
   static const _sessionItemsTableSql = '''
       CREATE TABLE session_items (
@@ -1261,6 +1320,9 @@ class AppDatabase {
     await db.execute(_prepPlansTableSql);
     await db.execute(_statGroupsTableSql);
     await db.execute(_statTemplatesTableSql);
+    for (final sql in _surveyTableSqls) {
+      await db.execute(sql);
+    }
 
     await db.execute('''
       CREATE TABLE settings (

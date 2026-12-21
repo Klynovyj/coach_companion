@@ -12,7 +12,12 @@ const CC = (() => {
       headers: { apikey: SUPABASE_ANON, Authorization: `Bearer ${SUPABASE_ANON}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      // PostgREST liefert die Fehlermeldung der Datenbank im Body (z. B. „Pflichtfeld fehlt“).
+      let msg = `HTTP ${res.status}`;
+      try { const j = await res.json(); if (j && j.message) msg = j.message; } catch (e) {}
+      throw new Error(msg);
+    }
     return res.json();
   }
 

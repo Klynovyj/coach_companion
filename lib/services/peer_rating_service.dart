@@ -126,6 +126,29 @@ class PeerRatingService {
     }
   }
 
+  /// Trainer-Links mit Namen (für Formulare): Bewerter-ID, Name, Token.
+  /// Leer, wenn nicht lesbar (offline / Cloud-Stufe fehlt).
+  static Future<List<({String raterId, String name, String token})>>
+  coachLinkList(String teamId) async {
+    if (!available) return const [];
+    try {
+      final rows = await _c
+          .from('coach_rating_links')
+          .select('rater_id, name, token')
+          .eq('team_id', teamId);
+      return [
+        for (final r in rows)
+          (
+            raterId: r['rater_id'].toString(),
+            name: (r['name'] ?? '').toString(),
+            token: r['token'].toString(),
+          ),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Trainer-Link anlegen oder neu erzeugen. [raterId] = User-ID (App) oder
   /// `staff:<playerId>`; [name] erscheint auf der Seite und bei Berichten.
   static Future<String?> createCoachLink(
