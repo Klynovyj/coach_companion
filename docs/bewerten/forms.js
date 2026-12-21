@@ -32,7 +32,6 @@ const FORMS = (() => {
       return;
     }
     host.hidden = false;
-    photos = (await CC.media('')).photos || {};
     showList();
   }
 
@@ -109,6 +108,8 @@ const FORMS = (() => {
     const qs = d.questions || [];
     const ans = d.answers || {};
     const cands = d.candidates || [];
+    // Fotos kommen mit den Kandidaten (form_fill, Feld „photo“).
+    photos = Object.fromEntries(cands.filter((p) => p.photo).map((p) => [p.id, p.photo]));
     host.innerHTML = `<div class="card">
         <button class="fback" id="fback">← Alle Formulare</button>
         <h3 class="fh">${CC.esc(f.title || 'Formular')}</h3>
