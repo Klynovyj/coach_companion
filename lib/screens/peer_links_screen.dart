@@ -465,15 +465,21 @@ class _PeerLinksScreenState extends State<PeerLinksScreen> {
             value: 'training',
             child: Text('Trainings-Link kopieren'),
           ),
+          PopupMenuItem(
+            value: 'results',
+            child: Text('Formular-Ergebnisse-Link kopieren'),
+          ),
         ],
         onAction: (a) async {
-          // „training“ kopiert den Link der Trainingsplanung (gleicher Token).
+          // „training“ kopiert den Link der Trainingsplanung, „results“ den der
+          // Formular-Ergebnisse (jeweils gleicher Token).
           final training = a == 'training';
+          final results = a == 'results';
           final t = await ratingLinkAction(
             context,
             who: c.name,
             token: token,
-            action: training ? 'copy' : a,
+            action: training || results ? 'copy' : a,
             create: () async => PeerRatingService.createCoachLink(
               c.raterId,
               teamId,
@@ -481,7 +487,11 @@ class _PeerLinksScreenState extends State<PeerLinksScreen> {
               playerId: c.player?.id,
               photo: await _thumbOf(c.player),
             ),
-            url: training ? trainingPlanLink : coachRatingLink,
+            url: results
+                ? resultsLink
+                : training
+                ? trainingPlanLink
+                : coachRatingLink,
             message: (t) => coachLinkMessage(c.name, t),
           );
           if (t != null && mounted) setState(() => cl[c.raterId] = t);

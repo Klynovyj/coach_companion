@@ -15,6 +15,10 @@ String peerRatingLink(String token) => '$kPeerRatingBaseUrl#t=$token';
 const kFormsPageUrl = '${kPeerRatingBaseUrl}umfragen.html';
 String formsLink(String token) => '$kFormsPageUrl#t=$token';
 
+/// Ergebnis-Seite aller Formulare (nur Trainer-Token).
+const kResultsPageUrl = '${kPeerRatingBaseUrl}ergebnisse.html';
+String resultsLink(String token) => '$kResultsPageUrl#t=$token';
+
 const _tokenChars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 
 /// Neuer zufälliger Token (24 Zeichen, ~138 Bit).
