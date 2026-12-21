@@ -19,12 +19,13 @@ class DutyOverride {
   const DutyOverride(this.playerId, this.groupIndex);
 }
 
-/// Ein Urlaubs-Zeitraum eines Spielers (aus den „Urlaub"-Abwesenheiten).
-class DutyVacation {
+/// Ein Ausfall-Zeitraum eines Spielers: „Urlaub" oder „Verletzt" aus den
+/// Abwesenheiten. In diesem Zeitraum steht er für den Dienst nicht zur Verfügung.
+class DutyAbsence {
   final String playerId;
   final DateTime start;
   final DateTime end;
-  const DutyVacation(this.playerId, this.start, this.end);
+  const DutyAbsence(this.playerId, this.start, this.end);
 }
 
 /// Eine Kalenderwoche (Mo–So) mit ISO-KW und -Jahr.
@@ -36,22 +37,32 @@ class DutyWeek {
   const DutyWeek(this.monday, this.sunday, this.week, this.year);
 }
 
-/// Ein Eintrag im Wochen-Plan: welche Gruppe dient und welche ihrer Spieler
-/// in dieser Woche im Urlaub sind.
+/// Ein Eintrag im Wochen-Plan: welche Gruppe dient, wer tatsächlich dient
+/// (verfügbare Gruppenmitglieder plus Ersatz) und wer ausfällt.
 class ScheduleEntry {
   final DateTime monday;
   final DateTime sunday;
   final int week;
   final int year;
   final int groupIdx;
-  final List<String> vacationingIds;
+
+  /// Alle, die in dieser Woche dienen (Gruppe + Ersatz), max. [kMaxPerGroup].
+  final List<String> playerIds;
+
+  /// Gruppenmitglieder, die in dieser Woche ausfallen (Urlaub/verletzt).
+  final List<String> absentIds;
+
+  /// Spieler aus anderen Gruppen, die für die Ausfälle einspringen.
+  final List<String> substituteIds;
   const ScheduleEntry({
     required this.monday,
     required this.sunday,
     required this.week,
     required this.year,
     required this.groupIdx,
-    required this.vacationingIds,
+    required this.playerIds,
+    required this.absentIds,
+    required this.substituteIds,
   });
 }
 
@@ -197,63 +208,107 @@ int groupIndexForWeek(
   return ((off % groupCount) + groupCount) % groupCount;
 }
 
-bool _vacationOverlapsWeek(
-  DutyVacation v,
+bool _absenceOverlapsWeek(
+  DutyAbsence a,
   DateTime weekMonday,
   DateTime weekSunday,
 ) {
-  final vs = DateTime(v.start.year, v.start.month, v.start.day);
-  final ve = DateTime(v.end.year, v.end.month, v.end.day);
+  final vs = DateTime(a.start.year, a.start.month, a.start.day);
+  final ve = DateTime(a.end.year, a.end.month, a.end.day);
   final wm = DateTime(weekMonday.year, weekMonday.month, weekMonday.day);
   final ws = DateTime(weekSunday.year, weekSunday.month, weekSunday.day);
   return !ve.isBefore(wm) && !vs.isAfter(ws);
 }
 
-/// Spieler-IDs aus [group], die in der Woche (Mo–So) im Urlaub sind.
-List<String> vacationingInWeek(
-  List<Player> group,
-  DateTime weekMonday,
-  DateTime weekSunday,
-  List<DutyVacation> vacations,
-) {
-  final ids = group.map((p) => p.id).toSet();
-  final out = <String>{};
-  for (final v in vacations) {
-    if (!ids.contains(v.playerId)) continue;
-    if (_vacationOverlapsWeek(v, weekMonday, weekSunday)) out.add(v.playerId);
-  }
-  return out.toList();
-}
-
-/// Baut den Wochen-Plan: je Woche die diensthabende Gruppe (zyklisch ab
-/// [rotationStart]) plus die in dieser Woche beurlaubten Spieler der Gruppe.
+/// Baut den Wochen-Plan mit Ausfall-Rotation.
+///
+/// Je Woche (chronologisch ab der ersten Woche in [weeks]):
+///   1. Diensthabende Gruppe = zyklische Rotation ab [rotationStart].
+///   2. Verfügbare Gruppenmitglieder dienen; Ausfälle (Urlaub/verletzt)
+///      werden in [ScheduleEntry.absentIds] vermerkt.
+///   3. Fehlende Plätze bis [kMaxPerGroup] füllt Ersatz aus allen anderen
+///      verfügbaren Spielern – zuerst wer am längsten nicht dran war. Wer
+///      ausgefallen ist, hat keinen Dienst und steht damit automatisch ganz
+///      vorn, sobald er wieder verfügbar ist (= nachgeholt).
+///
+/// Die Gruppen bleiben fest; nur die Besetzung je Woche ändert sich.
 List<ScheduleEntry> buildSchedule({
   required List<DutyWeek> weeks,
   required List<List<Player>> groups,
   required DateTime rotationStart,
-  required List<DutyVacation> vacations,
+  required List<DutyAbsence> absences,
   int startGroup = 0,
 }) {
   if (groups.isEmpty || weeks.isEmpty) return const [];
-  return weeks.map((w) {
+
+  final everyone = [for (final g in groups) ...g];
+  final groupOf = <String, int>{
+    for (var g = 0; g < groups.length; g++)
+      for (final p in groups[g]) p.id: g,
+  };
+  // Tie-Breaker bei gleicher Pause: Reihenfolge im Kader (jüngste zuerst).
+  final order = <String, int>{
+    for (var i = 0; i < everyone.length; i++) everyone[i].id: i,
+  };
+  final lastDuty = <String, DateTime>{};
+
+  bool available(String id, DutyWeek w) => !absences.any(
+    (a) => a.playerId == id && _absenceOverlapsWeek(a, w.monday, w.sunday),
+  );
+
+  final out = <ScheduleEntry>[];
+  for (final w in weeks) {
     final idx = groupIndexForWeek(
       w.monday,
       rotationStart,
       groups.length,
       startGroup: startGroup,
     );
-    return ScheduleEntry(
-      monday: w.monday,
-      sunday: w.sunday,
-      week: w.week,
-      year: w.year,
-      groupIdx: idx,
-      vacationingIds: vacationingInWeek(
-        groups[idx],
-        w.monday,
-        w.sunday,
-        vacations,
+
+    final onDuty = <String>[];
+    final absent = <String>[];
+    for (final p in groups[idx]) {
+      (available(p.id, w) ? onDuty : absent).add(p.id);
+    }
+
+    final need = kMaxPerGroup - onDuty.length;
+    final substitutes = <String>[];
+    if (need > 0) {
+      final pool =
+          everyone
+              .where((p) => groupOf[p.id] != idx && available(p.id, w))
+              .toList()
+            ..sort((a, b) {
+              final la = lastDuty[a.id];
+              final lb = lastDuty[b.id];
+              // Nie gedient = längste Pause (ganz vorn).
+              if (la == null && lb != null) return -1;
+              if (la != null && lb == null) return 1;
+              if (la != null && lb != null) {
+                final c = la.compareTo(lb);
+                if (c != 0) return c;
+              }
+              return order[a.id]!.compareTo(order[b.id]!);
+            });
+      substitutes.addAll(pool.take(need).map((p) => p.id));
+    }
+
+    for (final id in [...onDuty, ...substitutes]) {
+      lastDuty[id] = w.monday;
+    }
+
+    out.add(
+      ScheduleEntry(
+        monday: w.monday,
+        sunday: w.sunday,
+        week: w.week,
+        year: w.year,
+        groupIdx: idx,
+        playerIds: [...onDuty, ...substitutes],
+        absentIds: absent,
+        substituteIds: substitutes,
       ),
     );
-  }).toList();
+  }
+  return out;
 }

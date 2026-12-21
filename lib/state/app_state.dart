@@ -5398,13 +5398,15 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Urlaube der Team-Spieler (aus den „Urlaub"-Abwesenheiten) als Zeiträume.
-  Future<List<DutyVacation>> materialDutyVacations(String teamId) async {
-    final abs = await _repo.absencesForTeam(
-      teamId,
-      status: PlayerStatus.urlaub,
-    );
-    return abs.map((a) => DutyVacation(a.playerId, a.from, a.until)).toList();
+  /// Ausfälle für den Ball-/Materialdienst: Urlaub und Verletzt.
+  Future<List<DutyAbsence>> materialDutyAbsences(String teamId) async {
+    final abs = await _repo.absencesForTeam(teamId);
+    return [
+      for (final a in abs)
+        if (a.status == PlayerStatus.urlaub ||
+            a.status == PlayerStatus.verletzt)
+          DutyAbsence(a.playerId, a.from, a.until),
+    ];
   }
 
   Future<void> toggleScoutMarker(

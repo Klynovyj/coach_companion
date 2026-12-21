@@ -4,13 +4,13 @@ import 'package:coach_companion/models/player.dart';
 import 'package:coach_companion/services/material_duty.dart';
 
 Player _p(String id, String last, {DateTime? birth}) => Player(
-      id: id,
-      teamId: 't',
-      firstName: 'V',
-      lastName: last,
-      birthdate: birth,
-      createdAt: DateTime(2024),
-    );
+  id: id,
+  teamId: 't',
+  firstName: 'V',
+  lastName: last,
+  birthdate: birth,
+  createdAt: DateTime(2024),
+);
 
 void main() {
   group('Gruppen', () {
@@ -54,8 +54,10 @@ void main() {
       expect(groups.map((g) => g.length).toList(), [5, 5, 2]);
 
       // Override: p11 (wäre in Gruppe 3) fest in Gruppe 1 (Index 0).
-      final withOverride =
-          buildGroups(sorted, overrides: const [DutyOverride('p11', 0)]);
+      final withOverride = buildGroups(
+        sorted,
+        overrides: const [DutyOverride('p11', 0)],
+      );
       expect(withOverride[0].any((p) => p.id == 'p11'), isTrue);
       // Gesamtzahl bleibt erhalten.
       expect(withOverride.expand((g) => g).length, 12);
@@ -87,9 +89,14 @@ void main() {
       expect(groupIndexForWeek(DateTime(2026, 1, 12), start, 3), 1);
       expect(groupIndexForWeek(DateTime(2026, 1, 26), start, 3), 0);
       // Startgruppe verschiebt den Index: Startwoche = Gruppe 3 (Index 2).
-      expect(groupIndexForWeek(DateTime(2026, 1, 5), start, 3, startGroup: 2), 2);
       expect(
-          groupIndexForWeek(DateTime(2026, 1, 12), start, 3, startGroup: 2), 0);
+        groupIndexForWeek(DateTime(2026, 1, 5), start, 3, startGroup: 2),
+        2,
+      );
+      expect(
+        groupIndexForWeek(DateTime(2026, 1, 12), start, 3, startGroup: 2),
+        0,
+      );
     });
 
     test('listWeeks: Mo–So-Spanne inklusive', () {
@@ -100,35 +107,94 @@ void main() {
   });
 
   group('Wochen-Plan', () {
-    test('buildSchedule: Rotation + Urlaubs-Markierung', () {
+    // 6 Spieler → 2 Gruppen à (5,1). p0..p4 = Gruppe 0, p5 = Gruppe 1.
+    List<List<Player>> sixPlayerGroups() {
       final players = [
         for (var i = 0; i < 6; i++)
           _p('p$i', 'N$i', birth: DateTime(2010 - i, 1, 1)),
       ];
-      final sorted = sortPlayersByBirthDesc(players);
-      final groups = buildGroups(sorted); // 6 Spieler → 2 Gruppen à (5,1)
+      final groups = buildGroups(sortPlayersByBirthDesc(players));
       expect(groups.length, 2);
+      return groups;
+    }
 
+    test('Rotation: KW1 Gruppe 0, KW2 Gruppe 1', () {
+      final groups = sixPlayerGroups();
       final start = DateTime(2026, 1, 5);
-      final weeks = listWeeks(start, DateTime(2026, 1, 18)); // 2 Wochen
-      // Spieler der Gruppe 0 (p0) ist in KW1 im Urlaub.
-      final g0first = groups[0].first;
-      final vac = [
-        DutyVacation(g0first.id, DateTime(2026, 1, 5), DateTime(2026, 1, 9)),
-      ];
       final schedule = buildSchedule(
-        weeks: weeks,
+        weeks: listWeeks(start, DateTime(2026, 1, 18)),
         groups: groups,
         rotationStart: start,
-        vacations: vac,
+        absences: const [],
       );
       expect(schedule.length, 2);
-      // KW1 → Gruppe 0, KW2 → Gruppe 1.
       expect(schedule[0].groupIdx, 0);
       expect(schedule[1].groupIdx, 1);
-      // Urlaub nur in KW1 für die diensthabende Gruppe 0 markiert.
-      expect(schedule[0].vacationingIds, contains(g0first.id));
-      expect(schedule[1].vacationingIds, isEmpty);
+      expect(schedule[0].absentIds, isEmpty);
+      expect(schedule[0].substituteIds, isEmpty);
+    });
+
+    test(
+      'Ausfall (Urlaub) wird durch Ersatz aus anderer Gruppe aufgefüllt',
+      () {
+        final groups = sixPlayerGroups();
+        final start = DateTime(2026, 1, 5);
+        final g0first = groups[0].first;
+        final schedule = buildSchedule(
+          weeks: listWeeks(start, DateTime(2026, 1, 18)),
+          groups: groups,
+          rotationStart: start,
+          absences: [
+            DutyAbsence(g0first.id, DateTime(2026, 1, 5), DateTime(2026, 1, 9)),
+          ],
+        );
+        // KW1: p0 fällt aus, p5 (Gruppe 1, nie gedient) springt ein → 5/5.
+        expect(schedule[0].absentIds, [g0first.id]);
+        expect(schedule[0].substituteIds, ['p5']);
+        expect(schedule[0].playerIds.length, 5);
+        expect(schedule[0].playerIds, isNot(contains(g0first.id)));
+      },
+    );
+
+    test(
+      'Nachholen: Ausgefallener kommt in der nächsten Woche zuerst zum Zug',
+      () {
+        final groups = sixPlayerGroups();
+        final start = DateTime(2026, 1, 5);
+        final g0first = groups[0].first; // p0
+        final schedule = buildSchedule(
+          weeks: listWeeks(start, DateTime(2026, 1, 18)),
+          groups: groups,
+          rotationStart: start,
+          absences: [
+            DutyAbsence(g0first.id, DateTime(2026, 1, 5), DateTime(2026, 1, 9)),
+          ],
+        );
+        // KW2: Gruppe 1 (p5) dient; p0 hat nie gedient → erster Ersatz.
+        expect(schedule[1].groupIdx, 1);
+        expect(schedule[1].substituteIds.first, g0first.id);
+        expect(schedule[1].playerIds.length, 5);
+      },
+    );
+
+    test('Besetzung überschreitet nie 5 Spieler', () {
+      final players = [
+        for (var i = 0; i < 17; i++)
+          _p('p$i', 'N$i', birth: DateTime(2010 - i, 1, 1)),
+      ];
+      final groups = buildGroups(sortPlayersByBirthDesc(players));
+      final start = DateTime(2026, 1, 5);
+      final schedule = buildSchedule(
+        weeks: listWeeks(start, DateTime(2026, 3, 30)),
+        groups: groups,
+        rotationStart: start,
+        absences: [
+          DutyAbsence('p0', DateTime(2026, 1, 1), DateTime(2026, 2, 28)),
+        ],
+      );
+      for (final e in schedule) {
+        expect(e.playerIds.length, lessThanOrEqualTo(kMaxPerGroup));
+      }
     });
   });
 }

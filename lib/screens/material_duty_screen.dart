@@ -32,7 +32,7 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
 
   MaterialDutyConfig? _config;
   List<Player> _players = [];
-  List<DutyVacation> _vacations = [];
+  List<DutyAbsence> _absences = [];
   bool _loading = true;
 
   late final AppState _app = context.read<AppState>();
@@ -64,12 +64,12 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
         )
         .toList();
     final config = await state.materialDutyConfig(widget.teamId);
-    final vac = await state.materialDutyVacations(widget.teamId);
+    final abs = await state.materialDutyAbsences(widget.teamId);
     if (!mounted) return;
     setState(() {
       _players = players;
       _config = config;
-      _vacations = vac;
+      _absences = abs;
       _loading = false;
     });
   }
@@ -78,13 +78,44 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
   List<Player> get _sorted => sortPlayersByBirthDesc(_players);
   List<List<Player>> get _groups =>
       buildGroups(_sorted, overrides: _config!.overrides);
-  List<ScheduleEntry> get _schedule => buildSchedule(
-    weeks: listWeeks(_config!.printFrom, _config!.printTo),
-    groups: _groups,
-    rotationStart: _config!.rotationStart,
-    vacations: _vacations,
-    startGroup: _config!.startGroupIndex,
-  );
+
+  /// Besetzungsplan ab dem früheren Datum aus Rotations-Start/Plan-Beginn bzw.
+  /// bis mindestens heute, damit die Pausen (letzter Dienst) stimmen.
+  List<ScheduleEntry> get _fullSchedule {
+    final c = _config!;
+    final today = startOfIsoWeek(DateTime.now());
+    var from = c.rotationStart.isBefore(c.printFrom)
+        ? c.rotationStart
+        : c.printFrom;
+    if (today.isBefore(from)) from = today;
+    final to = c.printTo.isAfter(today) ? c.printTo : today;
+    return buildSchedule(
+      weeks: listWeeks(from, to),
+      groups: _groups,
+      rotationStart: c.rotationStart,
+      absences: _absences,
+      startGroup: c.startGroupIndex,
+    );
+  }
+
+  /// Nur der im Einstellungs-Zeitraum liegende Teil des Plans.
+  List<ScheduleEntry> get _schedule {
+    final c = _config!;
+    final lo = startOfIsoWeek(c.printFrom);
+    final hi = startOfIsoWeek(c.printTo);
+    return _fullSchedule
+        .where((e) => !e.monday.isBefore(lo) && !e.monday.isAfter(hi))
+        .toList();
+  }
+
+  /// Besetzung der aktuellen Woche (inkl. Ausfälle und Ersatz).
+  ScheduleEntry? get _currentEntry {
+    final mon = startOfIsoWeek(DateTime.now());
+    for (final e in _fullSchedule) {
+      if (e.monday.isAtSameMomentAs(mon)) return e;
+    }
+    return null;
+  }
 
   int get _currentGroupIdx {
     final groups = _groups;
@@ -303,22 +334,10 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
   /// WhatsApp-Meldung für die aktuelle Woche.
   Widget _currentWeekCard() {
     final scheme = Theme.of(context).colorScheme;
-    final groups = _groups;
-    if (groups.isEmpty) return const SizedBox.shrink();
-    final idx = _currentGroupIdx;
-    final members = groups[idx];
-    final mon = startOfIsoWeek(DateTime.now());
-    final sun = mon.add(const Duration(days: 6));
-    final iw = isoWeek(mon);
-    final entry = ScheduleEntry(
-      monday: mon,
-      sunday: sun,
-      week: iw.week,
-      year: iw.year,
-      groupIdx: idx,
-      vacationingIds: vacationingInWeek(members, mon, sun, _vacations),
-    );
-    final vac = entry.vacationingIds.toSet();
+    final entry = _currentEntry;
+    if (entry == null) return const SizedBox.shrink();
+    final idx = entry.groupIdx;
+    final mon = entry.monday;
     final extras = _extrasFor(mon);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -366,21 +385,12 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 10,
-              runSpacing: 2,
-              children: [
-                for (final p in members)
-                  Text(
-                    p.fullName,
-                    style: TextStyle(
-                      decoration: vac.contains(p.id)
-                          ? TextDecoration.lineThrough
-                          : null,
-                      color: vac.contains(p.id) ? Colors.red : null,
-                    ),
-                  ),
-              ],
+            _dutyNames(entry),
+            const SizedBox(height: 4),
+            Text(
+              'Besetzung ${entry.playerIds.length}/$kMaxPerGroup'
+              '${entry.substituteIds.isEmpty ? '' : ' · ${entry.substituteIds.length} Ersatz'}',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
             ),
             if (extras.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -421,7 +431,7 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: () => _sendWeek(entry, members),
+                onPressed: () => _sendWeek(entry),
                 icon: const Icon(Icons.share, size: 18),
                 label: const Text('Diese Woche per WhatsApp melden'),
               ),
@@ -432,9 +442,44 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
     );
   }
 
+  /// Namen einer Woche: Dienende normal, Ersatz orange mit „(Ersatz)",
+  /// Ausfälle (Urlaub/verletzt) rot durchgestrichen.
+  Widget _dutyNames(ScheduleEntry e, {double fontSize = 14}) {
+    final subs = e.substituteIds.toSet();
+    final regular = e.playerIds.where((id) => !subs.contains(id));
+    return Wrap(
+      spacing: 10,
+      runSpacing: 2,
+      children: [
+        for (final id in regular)
+          Text(_nameOf(id), style: TextStyle(fontSize: fontSize)),
+        for (final id in e.substituteIds)
+          Text(
+            '${_nameOf(id)} (Ersatz)',
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w600,
+              color: Colors.orange.shade800,
+            ),
+          ),
+        for (final id in e.absentIds)
+          Text(
+            _nameOf(id),
+            style: TextStyle(
+              fontSize: fontSize,
+              decoration: TextDecoration.lineThrough,
+              color: Colors.red,
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _nameOf(String id) => _byId(id)?.fullName ?? '?';
+
   /// Baut die WhatsApp-Meldung für eine Woche (Format wie vom Nutzer gewünscht:
   /// Anrede, Einleitung, GRUPPE N, dann „Nachname, Vorname" je Zeile).
-  String _weekMessage(ScheduleEntry e, List<Player> members) {
+  String _weekMessage(ScheduleEntry e) {
     final isCurrent = e.monday.isAtSameMomentAs(startOfIsoWeek(DateTime.now()));
     final when = isCurrent
         ? 'diese Woche'
@@ -448,8 +493,13 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
     );
     b.writeln('_');
     b.writeln('GRUPPE ${e.groupIdx + 1}');
-    for (final p in members) {
-      b.writeln(_nameLastFirst(p));
+    final subs = e.substituteIds.toSet();
+    for (final id in e.playerIds) {
+      final p = _byId(id);
+      if (p == null) continue;
+      b.writeln(
+        subs.contains(id) ? '${_nameLastFirst(p)} (Ersatz)' : _nameLastFirst(p),
+      );
     }
     final extras = _extrasFor(e.monday);
     if (extras.isNotEmpty) {
@@ -468,8 +518,8 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
     return last.isEmpty ? first : (first.isEmpty ? last : '$last, $first');
   }
 
-  Future<void> _sendWeek(ScheduleEntry e, List<Player> members) async {
-    final ok = await shareViaWhatsApp(_weekMessage(e, members));
+  Future<void> _sendWeek(ScheduleEntry e) async {
+    final ok = await shareViaWhatsApp(_weekMessage(e));
     if (!ok && mounted) {
       ScaffoldMessenger.of(
         context,
@@ -574,7 +624,6 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
   // ── Reiter: Wochenplan ──────────────────────────────────────────────
   Widget _scheduleTab() {
     final schedule = _schedule;
-    final groups = _groups;
     if (schedule.isEmpty) {
       return const Center(
         child: Padding(
@@ -594,17 +643,13 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
       itemBuilder: (context, i) {
         final e = schedule[i];
         final isCurrent = e.monday.isAtSameMomentAs(thisMonday);
-        final members = e.groupIdx < groups.length
-            ? groups[e.groupIdx]
-            : <Player>[];
-        return _weekCard(e, members, isCurrent);
+        return _weekCard(e, isCurrent);
       },
     );
   }
 
-  Widget _weekCard(ScheduleEntry e, List<Player> members, bool isCurrent) {
+  Widget _weekCard(ScheduleEntry e, bool isCurrent) {
     final scheme = Theme.of(context).colorScheme;
-    final vac = e.vacationingIds.toSet();
     return Card(
       margin: EdgeInsets.zero,
       shape: isCurrent
@@ -661,36 +706,18 @@ class _MaterialDutyScreenState extends State<MaterialDutyScreen> {
                   icon: const Icon(Icons.share, size: 18),
                   tooltip: 'Diese Woche per WhatsApp melden',
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => _sendWeek(e, members),
+                  onPressed: () => _sendWeek(e),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 2,
-              children: [
-                for (final p in members)
-                  Text(
-                    p.fullName,
-                    style: TextStyle(
-                      fontSize: 13,
-                      decoration: vac.contains(p.id)
-                          ? TextDecoration.lineThrough
-                          : null,
-                      color: vac.contains(p.id) ? Colors.red : null,
-                    ),
-                  ),
-              ],
+            _dutyNames(e, fontSize: 13),
+            const SizedBox(height: 2),
+            Text(
+              'Besetzung ${e.playerIds.length}/$kMaxPerGroup'
+              '${e.substituteIds.isEmpty ? '' : ' · ${e.substituteIds.length} Ersatz'}',
+              style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
             ),
-            if (vac.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Im Urlaub: ${vac.map((id) => _byId(id)?.fullName ?? '?').join(', ')}',
-                  style: TextStyle(fontSize: 11.5, color: Colors.red.shade700),
-                ),
-              ),
             if (_extrasFor(e.monday).isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
