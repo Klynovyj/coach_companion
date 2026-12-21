@@ -224,7 +224,7 @@ set search_path = public as $$
 declare
   me record;
   f public.forms;
-  q record;
+  qq record;
   rid text;
   val jsonb;
 begin
@@ -243,15 +243,15 @@ begin
   end if;
 
   -- Pflichtfelder und Stimmenzahl prüfen.
-  for q in select * from public.form_questions where form_id = f.id loop
-    val := coalesce(p_answers -> q.id, 'null'::jsonb);
-    if q.required = 1 and (val is null or val = 'null'::jsonb
+  for qq in select * from public.form_questions where form_id = f.id loop
+    val := coalesce(p_answers -> qq.id, 'null'::jsonb);
+    if qq.required = 1 and (val is null or val = 'null'::jsonb
         or val = '{}'::jsonb or val = '""'::jsonb or val = '[]'::jsonb) then
-      raise exception 'Pflichtfeld fehlt: %', q.prompt;
+      raise exception 'Pflichtfeld fehlt: %', qq.prompt;
     end if;
-    if q.type = 'players' and jsonb_typeof(val) = 'array' then
-      if q.max_picks > 0 and jsonb_array_length(val) > q.max_picks then
-        raise exception 'Zu viele Stimmen bei „%“ (max. %)', q.prompt, q.max_picks;
+    if qq.type = 'players' and jsonb_typeof(val) = 'array' then
+      if qq.max_picks > 0 and jsonb_array_length(val) > qq.max_picks then
+        raise exception 'Zu viele Stimmen bei „%“ (max. %)', qq.prompt, qq.max_picks;
       end if;
     end if;
   end loop;
@@ -270,13 +270,13 @@ begin
   delete from public.form_answers where response_id = rid;
   insert into public.form_answers
     (id, response_id, form_id, question_id, team_id, value, updated_at)
-  select gen_random_uuid()::text, rid, f.id, q.id, me.team_id,
-         (p_answers -> q.id)::text, now()
-    from public.form_questions q
-   where q.form_id = f.id
-     and p_answers ? q.id
-     and p_answers -> q.id is not null
-     and p_answers -> q.id <> 'null'::jsonb;
+  select gen_random_uuid()::text, rid, f.id, fq.id, me.team_id,
+         (p_answers -> fq.id)::text, now()
+    from public.form_questions fq
+   where fq.form_id = f.id
+     and p_answers ? fq.id
+     and p_answers -> fq.id is not null
+     and p_answers -> fq.id <> 'null'::jsonb;
 
   return jsonb_build_object('ok', true, 'response_id', rid);
 end $$;
